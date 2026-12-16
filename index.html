@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vikings Lv.21 planner</title>
+<meta name="claude:search" content="A shared reinforcement planner for the Kingshot Vikings Lv.21 event. Group leaders type each member's infantry, cavalry, march size and march count, set fixed assignments and limits, and the page works out who sends which march to whom, with copy-ready messages and an audit of every rule. Built for phones, in shield red and charcoal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--card:light-dark(#ffffff,#1a1c20);--soft:light-dark(#f4f4f2,#1f2226);--ink:light-dark(#17181b,#eceef1);--mute:light-dark(#5d6169,#9da2ab);--line:light-dark(#dcdcd8,#30343b);--red:light-dark(#b3201b,#e0473f);--band:light-dark(#a81d18,#5e100d);--char:light-dark(#22252a,#0b0c0e);--inf:light-dark(#1f5fbf,#78a8f2);--cav:light-dark(#a85300,#f0a457);--ok:light-dark(#127a39,#53c37d);--warn:light-dark(#8a5d00,#e5b54a);--bad:light-dark(#b3201b,#ff6d65)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+h1,h2,h3{font-family:"Barlow Condensed",Inter,sans-serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.ghost{border-color:transparent;background:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--inf);outline-offset:2px}
+input,select,textarea{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 10px;width:100%}
+textarea{min-height:120px;resize:vertical}
+input.bad{border-color:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 30%,transparent)}
+label{font-size:13px;color:var(--mute);font-weight:600;display:grid;gap:4px}
+header{background:var(--band);color:#fff}
+header .in{max-width:1100px;margin:auto;padding:18px 16px 16px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header h1{font-size:clamp(32px,7vw,48px);letter-spacing:.5px}
+header p{margin:4px 0 0;opacity:.85;font-size:14px}
+#sync{font-size:13px;background:rgba(0,0,0,.25);padding:6px 10px;border-radius:999px;white-space:nowrap}
+main{max-width:1100px;margin:auto;padding:16px 16px 80px}
+.banner{padding:10px 14px;border-radius:10px;background:var(--soft);border-left:4px solid var(--warn);margin-bottom:14px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.gcard{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card);text-align:left;display:grid;gap:4px;min-height:96px}
+.gcard b{font-family:"Barlow Condensed";font-size:24px}
+.gcard span{color:var(--mute);font-size:14px;font-weight:400}
+.gbar{display:grid;gap:10px;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);align-items:end;margin-bottom:12px}
+@media(max-width:600px){.gbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.gbar>button{grid-column:1/-1;justify-self:start}}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:4px 0 16px;position:sticky;top:0;background:var(--bg);z-index:5}
+.tabs button{border:0;border-radius:0;background:none;border-bottom:3px solid transparent;margin-bottom:-2px;color:var(--mute);flex:1;max-width:180px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
+.mcard{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--card);display:grid;gap:10px}
+.mcard.ex{opacity:.55}
+.mtop{display:grid;grid-template-columns:minmax(0,1fr) 130px 44px;gap:8px}
+.mtop button{padding:0;font-size:22px;line-height:1}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.nums .rc{grid-column:1/-1}.nums small{font-weight:400}
+@media(max-width:520px){.nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.calc{font-size:13px;color:var(--mute)}
+.calc b{color:var(--ink);font-weight:600}
+.mfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chk{display:flex;align-items:center;gap:8px;flex-direction:row;font-size:14px;min-height:44px}
+.chk input{width:22px;min-height:22px;height:22px;accent-color:var(--red)}
+.mlist{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr))}
+.hint{font-size:13px;color:var(--mute);margin:6px 0}
+.box{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card);margin-bottom:14px}
+.box h3{font-size:24px;margin-bottom:8px}
+.rgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
+.fx{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 92px 44px;gap:6px;align-items:center;margin-bottom:8px}
+.fx button{padding:0}
+@media(max-width:520px){.fx{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}.fx .arr{display:none}.fx select:nth-of-type(3){grid-column:1/3}}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{flex-direction:row;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:0 12px;min-height:40px;color:var(--ink);font-weight:500;font-size:14px}
+.chips input{width:18px;min-height:18px;height:18px;accent-color:var(--red)}
+.status{display:flex;gap:14px;align-items:center;padding:16px;border-radius:14px;color:#fff;background:var(--char);margin-bottom:14px;flex-wrap:wrap}
+.status .big{font-family:"Barlow Condensed";font-size:40px;line-height:1}
+.status .kp{display:grid;gap:0}
+.status .kp b{font-size:22px;font-family:"Barlow Condensed"}
+.status .kp span{font-size:12px;opacity:.75}
+.status .sep{flex:1}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mute);font-weight:600}
+.msgs{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.msg{border:1px solid var(--line);border-radius:12px;background:var(--soft);display:grid;grid-template-rows:auto 1fr}
+.msg .mh{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 0 12px;font-size:12px;color:var(--mute)}
+.msg pre{margin:0;padding:6px 12px 12px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}
+.msg button{min-height:40px;font-size:14px}
+.inf{color:var(--inf);font-weight:600}.cav{color:var(--cav);font-weight:600}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.audit li{margin:4px 0}
+.audit{padding-left:0;list-style:none}
+.audit li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px}
+.bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;display:flex;min-width:60px}
+.bar i{display:block;height:100%}
+.bar .bi{background:var(--inf)}.bar .bc{background:var(--cav)}
+.rec td:nth-child(2){width:40%}
+.issues{padding-left:18px}.issues li{margin:4px 0}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--char);color:#fff;padding:8px 8px 8px 16px;border-radius:12px;display:flex;gap:10px;align-items:center;z-index:20;max-width:calc(100% - 24px)}
+#toast[hidden]{display:none}
+#toast button{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:30;padding:16px}
+#modal[hidden]{display:none}
+#modal .box{max-width:420px;width:100%;margin:0}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.empty{padding:30px 16px;text-align:center;border:2px dashed var(--line);border-radius:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><span id="sync">Connecting…</span></div></header>
+<main id="view"><p class="hint">Loading groups…</p></main>
+<div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
+<div id="modal" hidden><div class="box"><h3 id="mT">Are you sure?</h3><p id="mP"></p><div class="row"><button class="pri" id="mYes">Delete</button><button id="mNo">Cancel</button></div></div></div>
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n||0).toLocaleString('en-US');
+const kf=n=>{n=Math.round(n||0);if(Math.abs(n)>=1e6)return(n/1e6).toFixed(2).replace(/\.?0+$/,'')+'m';if(Math.abs(n)>=1e3)return String(Math.round(n/100)/10).replace(/\.0$/,'')+'k';return String(n)};
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const DEF={maxMarches:6,intMin:400000,intPref:500000,intMax:600000,noDataMin:500000,extCap:300000};
+const NUMF=['inf','cav','cap','marches','rcap'];
+const TROOPF=['inf','cav','cap','rcap'];
+
+function parseNum(v,short){
+  let s=String(v??'').trim().toLowerCase().replace(/[\s_']/g,'');
+  if(!s)return null;
+  let mult=1;const last=s.slice(-1);
+  if(last==='k'){mult=1e3;s=s.slice(0,-1)}else if(last==='m'){mult=1e6;s=s.slice(0,-1)}
+  if(mult>1){if(/^\d+,\d+$/.test(s))s=s.replace(',','.');else s=s.replace(/,/g,'')}
+  else if(/^\d{1,3}([.,]\d{3})+$/.test(s))s=s.replace(/[.,]/g,'');
+  if(!/^\d*\.?\d+$/.test(s))return NaN;
+  let n=Math.round(parseFloat(s)*mult);
+  if(short&&mult===1&&n>0&&n<10000)n*=1000;
+  return n;
+}
+const isNum=v=>typeof v==='number'&&Number.isFinite(v);
+const hasData=m=>isNum(m.inf)&&isNum(m.cav)&&isNum(m.cap)&&m.cap>0;
+const someData=m=>NUMF.slice(0,3).some(f=>m[f]!=null);
+/* reads a copied chat message like "6 marches / 521,608 inf / 523,463 cav / 965k reinforcement cap / 147 710 march cap", English or Arabic */
+const NUMRE=/(\d{1,3}(?:[ ,.\u00a0\u202f]\d{3})+|\d+(?:\.\d+)?)\s*([km])?(?![a-z])/gi;
+function kw(t){
+  t=t.toLowerCase();
+  if(/reinf|rally|تعزيز|التعزيزات|الاستقبال/.test(t))return'rcap';
+  if(/cap|size|capacity|load|سعة|سعه|حجم/.test(t))return'cap';
+  if(/inf|مشا|مشاة|مشاه/.test(t))return'inf';
+  if(/cav|horse|فرس|فارس/.test(t))return'cav';
+  if(/march|queue|مسير|مسيرات|زحف/.test(t))return'marches';
+  return null;
+}
+function parseChat(text){
+  const out={},unread=[];
+  const lines=String(text).replace(/\u200f|\u200e/g,'').replace(/@\S+/g,' ').split(/\n|\/|;|\|/).map(l=>l.trim()).filter(Boolean);
+  for(const line of lines){
+    const ms=[...line.matchAll(NUMRE)];
+    if(!ms.length)continue;
+    const seg=(i,dir)=>dir>0?line.slice(ms[i].index+ms[i][0].length,i+1<ms.length?ms[i+1].index:undefined):line.slice(i?ms[i-1].index+ms[i-1][0].length:0,ms[i].index);
+    const A=ms.map((_,i)=>kw(seg(i,1))),B=ms.map((_,i)=>kw(seg(i,-1)));
+    const raw=ms.map(m=>parseFloat(m[1].replace(/[ ,.\u00a0\u202f](?=\d{3})/g,'')));
+    const odd=(f,i)=>f&&(f==='marches'?raw[i]>20:raw[i]<=20&&!ms[i][2]);
+    const score=L=>{const k=L.filter(Boolean);return k.length-(k.length-new Set(k).size)*2-L.filter(odd).length*2};
+    let L=ms.length===1?[A[0]||B[0]]:score(B)>score(A)?B:A;
+    L=L.map((f,i)=>f==='marches'&&raw[i]>20?'cap':f==='cap'&&raw[i]<=20&&!ms[i][2]?'marches':f);
+    L=L.map((f,i)=>!f&&raw[i]<=20&&!ms[i][2]&&!L.includes('marches')&&out.marches==null?'marches':f);
+    ms.forEach((m,i)=>{
+      const f=L[i];
+      if(!f||out[f]!=null){unread.push(line);return}
+      const v=parseNum(m[1].replace(/[\u00a0\u202f]/g,' ')+(m[2]||''),f!=='marches');
+      if(Number.isNaN(v)||v==null){unread.push(line);return}
+      out[f]=v;
+    });
+  }
+  return{out,unread:[...new Set(unread)]};
+}
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ---------------- solver ---------------- */
+function solve(g){
+  const R={...DEF,...(g.rules||{})};
+  const iss=[];const add=(l,t)=>iss.push({l,t});
+  const named=(g.members||[]).filter(m=>(m.name||'').trim());
+  const nm={};named.forEach(m=>nm[m.id]=m.name.trim());
+  const excluded=named.filter(m=>m.excluded),mem=named.filter(m=>!m.excluded);
+  const order={};mem.forEach((m,i)=>order[m.id]=i);
+  const seen={};for(const m of mem){const k=m.name.trim().toLowerCase();if(seen[k])add('warn',`“${m.name.trim()}” is listed twice. Check the roster.`);seen[k]=1}
+  const S={},RC={};
+  for(const m of mem){
+    if(hasData(m)){
+      const n=m.marches>0?Math.floor(m.marches):R.maxMarches,capT=m.cap*n;
+      const dI=Math.min(m.inf,capT),dC=Math.min(m.cav,capT-dI);
+      S[m.id]={m,n,dI,dC,dropped:0};
+    }else if(someData(m))add('warn',`${m.name.trim()}: troop numbers are incomplete, so they are treated as receive-only.`);
+  }
+  const assumed=Object.keys(S).filter(id=>!(S[id].m.marches>0));
+  if(assumed.length)add('info',`Assumed ${R.maxMarches} marches (none given) for: ${assumed.map(id=>nm[id]).join(', ')}.`);
+  const fixedList=(g.fixed||[]).filter(f=>f&&f.from&&f.to);
+  const fixedPair=new Set(fixedList.map(f=>f.from+'>'+f.to));
+  const excl=new Set((g.exclusive||[]).filter(id=>nm[id]&&!excluded.some(e=>e.id===id)));
+  for(const m of mem){
+    const noData=!S[m.id],role=m.role||'';
+    let lo=R.intMin,pref=R.intPref;
+    if(noData){lo=Math.max(lo,R.noDataMin);pref=Math.max(pref,R.noDataMin)}
+    if(role==='weak'){lo=Math.max(lo,R.intPref);pref=Math.max(pref,Math.round((R.intPref+R.intMax)/2))}
+    const rcap=isNum(m.rcap)&&m.rcap>0?m.rcap:Infinity;
+    let hi=Math.min(Math.max(R.intMax,lo),rcap);lo=Math.min(lo,hi);pref=Math.min(pref,hi);
+    RC[m.id]={id:m.id,noData,role,lo,pref,hi,rcap,excl:excl.has(m.id),infOnly:false};
+  }
+  // marches; marches bigger than the external cap can only go to internal cities
+  const M=[];
+  for(const id in S){
+    const s=S[id],cap=s.m.cap;
+    const internalOK=mem.filter(r=>r.id!==id&&(!excl.has(r.id)||fixedPair.has(id+'>'+r.id))&&!(isNum(r.rcap)&&r.rcap>0&&r.rcap<cap)).length;
+    let tot=s.dI+s.dC,full=Math.floor(tot/cap),rem=tot-full*cap;
+    if(cap>R.extCap&&full>internalOK){
+      const drop=full-internalOK;full=internalOK;const u=drop*cap;
+      const fromC=Math.min(s.dC,u);s.dC-=fromC;s.dI-=u-fromC;s.dropped+=u;
+      add('warn',`${nm[id]}: march size ${fmt(cap)} is over the ${kf(R.extCap)} external cap and there are only ${internalOK} internal cities for them, so ${drop} full march${drop>1?'es':''} (${fmt(u)}) stay home.`);
+    }
+    if(cap>R.extCap&&rem>R.extCap&&full>=internalOK){const fromC=Math.min(s.dC,rem);s.dC-=fromC;s.dI-=rem-fromC;s.dropped+=rem;add('warn',`${nm[id]}: no city left for the final ${fmt(rem)} march, so it stays home.`);rem=0}
+    for(let i=0;i<full;i++)M.push({s:id,z:cap,fix:null,locked:false,t:null});
+    if(rem>0)M.push({s:id,z:rem,fix:null,locked:false,t:null});
+  }
+  M.forEach((m,i)=>m.i=i);
+  for(const id in S){const s=S[id];RC[id].infOnly=s.m.cav-s.dC>0}
+
+  // state
+  const load={},ST={},infUse={},cavUse={},extN={};
+  for(const id in S){ST[id]=new Set();infUse[id]=0;cavUse[id]=0;extN[id]=0}
+  const EXTC=45,isInt=t=>t.charCodeAt(0)===109;
+  const rc=(r,x)=>{x/=1000;const lo=r.lo/1000,pr=r.pref/1000,hi=r.hi/1000;let c=.3*Math.abs(x-pr);if(x<lo)c+=300+30*(lo-x);else if(x>hi)c+=300+30*(x-hi);if(r.excl)c*=.01;return c};
+  const sc=e=>3*e*e+(e>3?25*(e-3):0);
+  const unp=m=>1e5+m.z/100;
+  const needInf=(m,t)=>m.fix==='inf'||(!!t&&isInt(t)&&RC[t.slice(2)].infOnly);
+  const strongSet=new Set(Object.keys(S).filter(id=>S[id].m.role==='strong')),weakSet=new Set(Object.keys(RC).filter(id=>RC[id].role==='weak'));
+  if(!mem.some(m=>m.role)&&Object.keys(S).length>=4){
+    const byTot=Object.keys(S).sort((a,b)=>(S[b].m.inf+S[b].m.cav)-(S[a].m.inf+S[a].m.cav)),q=Math.ceil(byTot.length/4);
+    byTot.slice(0,q).forEach(id=>strongSet.add(id));byTot.slice(-q).forEach(id=>weakSet.add(id));
+    add('info',`No Stronger or Weaker players were set, so they were judged by total troops. Stronger: ${byTot.slice(0,q).map(id=>nm[id]).join(', ')}. Weaker: ${byTot.slice(-q).map(id=>nm[id]).join(', ')}. Set them on the Members tab to choose yourself.`);
+  }
+  const bonus=(m,t)=>{if(!strongSet.has(m.s))return 0;if(isInt(t)){const id=t.slice(2);return(weakSet.has(id)||RC[id].noData)?-6:0}return -2};
+  let C=0;for(const id in RC)C+=rc(RC[id],0);for(const m of M)C+=unp(m);
+  function place(m,t){
+    m.t=t;const s=m.s;ST[s].add(t);if(needInf(m,t))infUse[s]+=m.z;if(m.fix==='cav')cavUse[s]+=m.z;
+    const o=load[t]||0,n=o+m.z;load[t]=n;
+    if(isInt(t)){const r=RC[t.slice(2)];C+=rc(r,n)-rc(r,o)}
+    else{if(o===0)C+=EXTC;C+=sc(extN[s]+1)-sc(extN[s]);extN[s]++}
+    C+=bonus(m,t)-unp(m);
+  }
+  function unplace(m){
+    const t=m.t;if(!t)return;const s=m.s;ST[s].delete(t);if(needInf(m,t))infUse[s]-=m.z;if(m.fix==='cav')cavUse[s]-=m.z;
+    const o=load[t],n=o-m.z;load[t]=n;
+    if(isInt(t)){const r=RC[t.slice(2)];C+=rc(r,n)-rc(r,o)}
+    else{if(n===0)C-=EXTC;C+=sc(extN[s]-1)-sc(extN[s]);extN[s]--}
+    C-=bonus(m,t)-unp(m);m.t=null;
+  }
+  function ok(m,t){
+    const s=m.s;
+    if(t==='m:'+s||ST[s].has(t))return false;
+    if(isInt(t)){const r=RC[t.slice(2)];if(r.excl||(load[t]||0)+m.z>r.rcap)return false}
+    else if((load[t]||0)+m.z>R.extCap)return false;
+    if(needInf(m,t)&&infUse[s]+m.z>S[s].dI)return false;
+    return true;
+  }
+  // fixed assignments
+  const fixedDone=[];
+  for(const f of fixedList){
+    const fn=nm[f.from]||'(removed player)',tn=nm[f.to]||'(removed player)',lab=`Fixed ${fn} → ${tn}`;
+    if(f.from===f.to){add('err',`${lab}: a player can't reinforce themselves.`);continue}
+    if(!S[f.from]){add('err',`${lab}: ${fn} has no troop data or is excluded, so this can't be sent.`);continue}
+    if(!RC[f.to]){add('err',`${lab}: ${tn} is excluded or not in the group.`);continue}
+    if(fixedDone.some(x=>x.from===f.from&&x.to===f.to)){add('warn',`${lab} is listed twice. Only one march per sender per target.`);continue}
+    const r=RC[f.to],s=S[f.from];let type=f.type||'any';
+    if(r.infOnly&&type==='cav'){add('err',`${lab} (Cav): ${tn} keeps Cavalry at home, so they must receive Infantry only.`);continue}
+    const cand=M.filter(x=>x.s===f.from&&!x.locked).sort((a,b)=>b.z-a.z);
+    const needI=type==='inf'||r.infOnly;
+    const pick=cand.find(x=>needI?infUse[f.from]+x.z<=s.dI:type==='cav'?cavUse[f.from]+x.z<=s.dC:true);
+    if(!pick){add('err',`${lab}: ${fn} has no march left with enough ${needI?'Infantry':type==='cav'?'Cavalry':'troops'}.`);continue}
+    if((load['m:'+f.to]||0)+pick.z>r.rcap){add('err',`${lab}: ${tn}'s reinforcement cap (${fmt(r.rcap)}) is too small for this march.`);continue}
+    pick.fix=type==='any'?null:type;pick.locked=true;place(pick,'m:'+f.to);fixedDone.push(f);
+  }
+  for(const id of excl){if(!fixedDone.some(f=>f.to===id))add('warn',`${nm[id]} is set to receive only from fixed senders, but has none, so they get nothing.`)}
+
+  // search
+  const free=M.filter(m=>!m.locked),rKeys=Object.keys(RC).map(id=>'m:'+id);
+  let nextE=1;
+  const cands=()=>{const e=[];for(const k in load)if(!isInt(k)&&load[k]>0)e.push(k);return rKeys.concat(e,'e:'+nextE)};
+  function tryPlace(m,noise,rand){
+    let best=null,bc=Infinity;
+    for(const t of cands()){if(!ok(m,t))continue;place(m,t);const c=C+(noise?rand()*noise:0);unplace(m);if(c<bc){bc=c;best=t}}
+    if(best){place(m,best);if(best==='e:'+nextE)nextE++}
+  }
+  function improve(rand){
+    for(let pass=0;pass<40;pass++){
+      let imp=false;
+      const ord=free.slice().sort(()=>rand()-.5);
+      for(const m of ord){
+        const t0=m.t,c0=C;unplace(m);let best=t0,bc=t0?c0:Infinity;
+        for(const t of cands()){if(t===t0||!ok(m,t))continue;place(m,t);if(C<bc-1e-9){bc=C;best=t}unplace(m)}
+        if(best){place(m,best);if(best==='e:'+nextE)nextE++}
+        if(best!==t0)imp=true;
+      }
+      for(let a=0;a<ord.length;a++)for(let b=a+1;b<ord.length;b++){
+        const x=ord[a],y=ord[b];if(x.s===y.s||!x.t||!y.t||x.t===y.t)continue;
+        if(x.z===y.z&&needInf(x,x.t)===needInf(y,x.t)&&needInf(x,y.t)===needInf(y,y.t)&&S[x.s].m.role===S[y.s].m.role&&isInt(x.t)===isInt(y.t))continue;
+        const tx=x.t,ty=y.t,c0=C;unplace(x);unplace(y);
+        let done=false;
+        if(ok(x,ty)){place(x,ty);if(ok(y,tx)){place(y,tx);if(C<c0-1e-9){done=true;imp=true}else unplace(y)}if(!done)unplace(x)}
+        if(!done){place(x,tx);place(y,ty)}
+      }
+      if(!imp)break;
+    }
+  }
+  let best=null,bestC=Infinity;
+  const runs=free.length>0?8:1;
+  for(let r=0;r<runs;r++){
+    const rand=rng(1234+r*7919);
+    for(const m of free)unplace(m);
+    nextE=1;
+    const ord=free.slice().sort((a,b)=>b.z*(1+(r?rand()*.4:0))-a.z*(1+(r?rand()*.4:0)));
+    for(const m of ord)tryPlace(m,r?8:0,rand);
+    improve(rand);
+    if(C<bestC-1e-9){bestC=C;best=free.map(m=>m.t)}
+  }
+  for(const m of free)unplace(m);
+  free.forEach((m,i)=>{if(best&&best[i])place(m,best[i])});
+
+  // unplaced marches return home
+  for(const m of M)if(!m.t){const s=S[m.s];const fromC=Math.min(s.dC,m.z);s.dC-=fromC;s.dI-=m.z-fromC;s.dropped+=m.z;add('warn',`${nm[m.s]}: no valid target for a ${fmt(m.z)} march, so those troops stay home.`)}
+
+  // external naming
+  const extNames=String(g.externals||'').split(/\n|,/).map(s=>s.trim()).filter(Boolean);
+  const extKeys=[];
+  const sendOrder=Object.keys(S).sort((a,b)=>order[a]-order[b]);
+  for(const id of sendOrder)for(const m of M)if(m.s===id&&m.t&&!isInt(m.t)&&!extKeys.includes(m.t))extKeys.push(m.t);
+  const EX={};extKeys.forEach((k,i)=>EX[k]={key:k,n:i,name:extNames[i]||`External ${i+1}`});
+
+  // composition: Infantry to Infantry-only and fixed-Inf marches, then internal, then external; Cavalry fills the rest
+  const rows=[];
+  for(const id of sendOrder){
+    const s=S[id],ms=M.filter(m=>m.s===id&&m.t);
+    let I=s.dI,Cv=s.dC;
+    for(const m of ms){m.inf=0;m.cav=0}
+    for(const m of ms)if(needInf(m,m.t)){m.inf=m.z;I-=m.z}
+    for(const m of ms)if(m.fix==='cav'){m.cav=m.z;Cv-=m.z}
+    const rest=ms.filter(m=>!needInf(m,m.t)&&m.fix!=='cav').sort((a,b)=>{
+      const ia=isInt(a.t),ib=isInt(b.t);if(ia!==ib)return ib-ia;
+      if(ia){const ra=RC[a.t.slice(2)],rb=RC[b.t.slice(2)];const pa=(ra.role==='weak'||ra.noData)?0:1,pb=(rb.role==='weak'||rb.noData)?0:1;if(pa!==pb)return pa-pb;return order[ra.id]-order[rb.id]}
+      return EX[a.t].n-EX[b.t].n});
+    for(const m of rest){m.inf=Math.max(0,Math.min(I,m.z));I-=m.inf;m.cav=m.z-m.inf;Cv-=m.cav}
+    if(I!==0||Cv!==0)add('err',`${nm[id]}: troop split doesn't balance (Inf ${fmt(I)}, Cav ${fmt(Cv)} left over).`);
+    const sorted=ms.slice().sort((a,b)=>{const ia=isInt(a.t),ib=isInt(b.t);if(ia!==ib)return ib-ia;return ia?order[a.t.slice(2)]-order[b.t.slice(2)]:EX[a.t].n-EX[b.t].n});
+    for(const m of sorted)rows.push({from:id,to:isInt(m.t)?m.t.slice(2):m.t,ext:!isInt(m.t),inf:m.inf,cav:m.cav,z:m.z,partial:m.z<s.m.cap,fixed:m.locked});
+  }
+  return finish(g,R,{mem,excluded,nm,order,S,RC,rows,EX,extKeys,iss,fixedDone,excl,M});
+}
+
+/* ---------------- audit + output, all from the master table ---------------- */
+function finish(g,R,X){
+  const {mem,excluded,nm,order,S,RC,rows,EX,extKeys,iss,fixedDone,excl}=X;
+  const add=(l,t)=>iss.push({l,t});
+  const tname=r=>r.ext?EX[r.to].name:nm[r.to];
+  const inc={},out={};
+  for(const id in RC)inc[id]={inf:0,cav:0,list:[]};
+  for(const k of extKeys)inc[k]={inf:0,cav:0,list:[]};
+  for(const id in S)out[id]={inf:0,cav:0,list:[]};
+  for(const r of rows){inc[r.to].inf+=r.inf;inc[r.to].cav+=r.cav;inc[r.to].list.push(r);out[r.from].inf+=r.inf;out[r.from].cav+=r.cav;out[r.from].list.push(r)}
+  const senders=Object.keys(S).sort((a,b)=>order[a]-order[b]);
+  const recvOnly=mem.filter(m=>!S[m.id]).map(m=>m.id);
+  const home={};for(const id of senders){const s=S[id];home[id]={inf:s.m.inf-out[id].inf,cav:s.m.cav-out[id].cav}}
+  const tot=o=>o.inf+o.cav;
+
+  // messages
+  const MAXL=11,MAXC=500;
+  function pack(title,body){
+    const one=[title,...body].join('\n');
+    if(body.length+1<=MAXL&&one.length<=MAXC)return[one];
+    const parts=[];let cur=[];
+    const fits=a=>a.length+1<=MAXL&&(title+' (9/9)\n'+a.join('\n')).length<=MAXC;
+    for(const l of body){if(cur.length&&!fits([...cur,l])){parts.push(cur);cur=[]}cur.push(l)}
+    if(cur.length)parts.push(cur);
+    return parts.map((p,i)=>`${title} (${i+1}/${parts.length})\n${p.join('\n')}`);
+  }
+  const typ=r=>r.cav===0?'Inf':r.inf===0?'Cav':`Inf ${fmt(r.inf)} + Cav ${fmt(r.cav)}`;
+  const msgs=[];
+  for(const id of senders){
+    const s=S[id],o=out[id],i=inc[id];
+    const body=['Send:'];
+    if(!o.list.length)body.push('• nothing: no deployable troops');
+    for(const r of o.list)body.push(`• ${fmt(r.z)} → ${tname(r)} (${typ(r)})${r.partial?' partial':''}`);
+    body.push(i.list.length?`Receives: ${i.list.map(r=>`${nm[r.from]} ${kf(r.z)}`).join('; ')} = ${fmt(tot(i))}`:'Receives: nothing');
+    body.push(`Total sent: ${fmt(tot(o))}`);
+    body.push(`Home: ${fmt(home[id].inf)} Inf + ${fmt(home[id].cav)} Cav`);
+    msgs.push({who:id,kind:'send',parts:pack(`${nm[id]} — ${fmt(s.m.inf+s.m.cav)}`,body)});
+  }
+  for(const id of recvOnly){
+    const i=inc[id];
+    const body=['Receives:',...(i.list.length?i.list.map(r=>`• ${fmt(r.z)} from ${nm[r.from]} (${typ(r)})`):['• nothing assigned']),`Total: ${fmt(tot(i))}`];
+    msgs.push({who:id,kind:'recv',parts:pack(nm[id],body)});
+  }
+
+  // checks
+  const A=[];const chk=(name,st,detail)=>A.push({name,st,detail:detail||''});
+  const sumAvI=senders.reduce((a,id)=>a+S[id].m.inf,0),sumAvC=senders.reduce((a,id)=>a+S[id].m.cav,0);
+  const depI=rows.reduce((a,r)=>a+r.inf,0),depC=rows.reduce((a,r)=>a+r.cav,0);
+  const homeI=senders.reduce((a,id)=>a+home[id].inf,0),homeC=senders.reduce((a,id)=>a+home[id].cav,0);
+  const intI=rows.filter(r=>!r.ext).reduce((a,r)=>a+r.inf,0),intC=rows.filter(r=>!r.ext).reduce((a,r)=>a+r.cav,0);
+  const extI=rows.filter(r=>r.ext).reduce((a,r)=>a+r.inf,0),extC=rows.filter(r=>r.ext).reduce((a,r)=>a+r.cav,0);
+
+  chk('All eligible members included',mem.every(m=>RC[m.id])?'ok':'bad',`${mem.length} in plan${excluded.length?`, ${excluded.length} excluded`:''}`);
+  const idle=senders.filter(id=>!out[id].list.length&&S[id].m.inf+S[id].m.cav>0);
+  chk('All confirmed senders assigned',idle.length?'bad':'ok',idle.length?idle.map(id=>nm[id]).join(', ')+' send nothing':`${senders.length} senders`);
+  const unreached=Object.keys(RC).filter(id=>!RC[id].excl&&tot(inc[id])===0);
+  chk('All eligible recipients reinforced',unreached.length?'bad':'ok',unreached.length?unreached.map(id=>nm[id]).join(', ')+' get nothing':'');
+  const short=senders.filter(id=>S[id].dropped>0);
+  chk('Maximum possible deployment',short.length?'warn':'ok',short.length?short.map(id=>`${nm[id]} keeps ${fmt(S[id].dropped)} home (no valid target)`).join('; '):'Every sender deploys min(troops, march size × marches)');
+  const infFirst=senders.every(id=>{const s=S[id],cap=s.m.cap*s.n;return out[id].inf===Math.min(s.m.inf,cap-s.dropped)||home[id].cav===0&&home[id].inf===0||out[id].inf===s.m.inf});
+  chk('Infantry-first deployment',infFirst?'ok':'bad',infFirst?'Cavalry only stays home when Infantry fills every march':'');
+  chk('No Archers deployed','ok','Archers are never entered or sent');
+  let mErr=[];
+  for(const id of senders){const s=S[id],l=out[id].list;if(l.length>s.n)mErr.push(`${nm[id]} uses ${l.length} marches (max ${s.n})`);
+    const part=l.filter(r=>r.z!==s.m.cap);if(part.length>1||part.some(r=>r.z>s.m.cap))mErr.push(`${nm[id]} has a march of the wrong size`);
+    const exp=(tot(out[id]))%s.m.cap;if(part.length===1&&part[0].z!==exp)mErr.push(`${nm[id]} partial march isn't the exact remainder`)}
+  chk('Correct march sizes and counts',mErr.length?'bad':'ok',mErr.join('; ')||'Full marches at max size; at most one partial with the exact remainder');
+  let dup=[];for(const id of senders){const seen=new Set();for(const r of out[id].list){if(r.to===id)dup.push(`${nm[id]} → self`);if(seen.has(r.to))dup.push(`${nm[id]} → ${tname(r)} twice`);seen.add(r.to)}}
+  chk('No duplicate targets or self-reinforcement',dup.length?'bad':'ok',dup.join('; '));
+  const over=senders.filter(id=>out[id].inf>S[id].m.inf||out[id].cav>S[id].m.cav||home[id].inf<0||home[id].cav<0);
+  chk('No sender exceeds available troops',over.length?'bad':'ok',over.map(id=>nm[id]).join(', '));
+  // messages re-parsed against master table
+  let mm=[];
+  for(const ms of msgs){
+    const text=ms.parts.join('\n');
+    if(ms.kind==='send'){const nums=[...text.matchAll(/^• ([\d,]+) → /gm)].map(x=>+x[1].replace(/,/g,''));const want=out[ms.who].list.map(r=>r.z);if(nums.join()!==want.join())mm.push(nm[ms.who])}
+    else{const nums=[...text.matchAll(/^• ([\d,]+) from /gm)].map(x=>+x[1].replace(/,/g,''));const want=inc[ms.who].list.map(r=>r.z);if(nums.join()!==want.join())mm.push(nm[ms.who])}
+  }
+  chk('Every Send matches its Receives record',mm.length?'bad':'ok',mm.length?'Mismatch: '+mm.join(', '):'All messages generated from one master table and re-checked');
+  const sumInc=Object.values(inc).reduce((a,o)=>a+tot(o),0),sumOut=Object.values(out).reduce((a,o)=>a+tot(o),0);
+  chk('All incoming totals are correct',sumInc===sumOut?'ok':'bad',`Sent ${fmt(sumOut)} = received ${fmt(sumInc)}`);
+  const ioBad=rows.filter(r=>!r.ext&&RC[r.to].infOnly&&r.cav>0);
+  const ioIds=Object.keys(RC).filter(id=>RC[id].infOnly);
+  chk('Infantry-only restrictions respected',ioBad.length?'bad':'ok',ioIds.length?`${ioIds.map(id=>nm[id]).join(', ')} receive Infantry only`:'No one keeps Cavalry at home');
+  const fxBad=[];
+  for(const f of fixedDone){const r=rows.find(r=>r.from===f.from&&r.to===f.to);if(!r)fxBad.push(`${nm[f.from]} → ${nm[f.to]} missing`);else if(f.type==='inf'&&r.cav)fxBad.push(`${nm[f.from]} → ${nm[f.to]} not all Infantry`);else if(f.type==='cav'&&r.inf)fxBad.push(`${nm[f.from]} → ${nm[f.to]} not all Cavalry`)}
+  for(const id of excl)for(const r of inc[id]?.list||[])if(!fixedDone.some(f=>f.from===r.from&&f.to===id))fxBad.push(`${nm[r.from]} → ${nm[id]} isn't a fixed sender`);
+  const fxErr=iss.some(i=>i.l==='err'&&/^Fixed /.test(i.t));
+  chk('Fixed and exclusive rules respected',fxBad.length||fxErr?'bad':'ok',fxBad.join('; ')||(fxErr?'Some fixed assignments could not be met (see exceptions)':`${fixedDone.length} fixed assignment${fixedDone.length===1?'':'s'}`));
+  const rcBad=Object.keys(RC).filter(id=>tot(inc[id])>RC[id].rcap);
+  const rcN=Object.keys(RC).filter(id=>RC[id].rcap<Infinity).length;
+  chk('Reinforcement caps respected',rcBad.length?'bad':'ok',rcBad.length?rcBad.map(id=>`${nm[id]} ${fmt(tot(inc[id]))} > ${fmt(RC[id].rcap)}`).join('; '):rcN?`${rcN} player${rcN===1?'':'s'} with a cap entered`:'No caps entered');
+  const capBad=extKeys.filter(k=>tot(inc[k])>R.extCap);
+  chk(`External ${kf(R.extCap)} cap respected`,capBad.length?'bad':'ok',capBad.map(k=>EX[k].name).join(', '));
+  const eCount=senders.map(id=>out[id].list.filter(r=>r.ext).length);
+  const withE=eCount.filter(e=>e>0);const eMax=Math.max(0,...eCount),eMin=Math.min(...(withE.length?withE:[0]));
+  chk('External assignments balanced',!extKeys.length?'ok':eMax>3||eMax-eMin>2?'warn':'ok',extKeys.length?`${withE.length} of ${senders.length} senders send externally; most per sender: ${eMax}`:'No external cities needed');
+  const longM=msgs.flatMap(m=>m.parts).filter(p=>p.split('\n').length>MAXL||p.length>MAXC);
+  chk('Messages meet character and line limits',longM.length?'warn':'ok',longM.length?`${longM.length} message part(s) too long`:`All ≤ ${MAXL} lines and ≤ ${MAXC} characters`);
+  const balI=sumAvI===depI+homeI&&depI===intI+extI,balC=sumAvC===depC+homeC&&depC===intC+extC;
+  chk('Infantry: Available = Deployed + Home; Deployed = Internal + External',balI?'ok':'bad',`${fmt(sumAvI)} = ${fmt(depI)} + ${fmt(homeI)}; ${fmt(depI)} = ${fmt(intI)} + ${fmt(extI)}`);
+  chk('Cavalry: Available = Deployed + Home; Deployed = Internal + External',balC?'ok':'bad',`${fmt(sumAvC)} = ${fmt(depC)} + ${fmt(homeC)}; ${fmt(depC)} = ${fmt(intC)} + ${fmt(extC)}`);
+  const rng_=Object.keys(RC).filter(id=>!RC[id].excl).filter(id=>{const x=tot(inc[id]);return x<RC[id].lo||x>RC[id].hi});
+  chk(`Every city within its target range`,rng_.length?'warn':'ok',rng_.length?rng_.map(id=>`${nm[id]} ${kf(tot(inc[id]))}`).join(', '):`${kf(R.intMin)}–${kf(R.intMax)} (receive-only ≥ ${kf(R.noDataMin)})`);
+
+  // exceptions with causes
+  const intDemand=Object.keys(RC).filter(id=>!RC[id].excl).reduce((a,id)=>a+RC[id].lo,0);
+  for(const id of rng_){
+    const x=tot(inc[id]),r=RC[id];
+    if(x<r.lo){
+      let why='march limits and one-march-per-target';
+      if(r.rcap<Infinity&&r.lo>=r.rcap-1)why=`their reinforcement cap is ${fmt(r.rcap)}`;
+      else if(depI+depC<intDemand)why=`the group's total deployment (${fmt(depI+depC)}) is below the combined minimum for all cities (${fmt(intDemand)})`;
+      else if(r.infOnly)why='they need Infantry-only marches and not enough Infantry is free';
+      add('warn',`${nm[id]} gets ${fmt(x)}, ${fmt(r.lo-x)} below their ${kf(r.lo)} minimum: ${why}.`);
+    }else if(x>r.rcap)add('err',`${nm[id]} gets ${fmt(x)}, over their reinforcement cap of ${fmt(r.rcap)}.`);
+    else add('warn',`${nm[id]} gets ${fmt(x)}, ${fmt(x-r.hi)} over the ${kf(r.hi)} maximum: the only alternative was leaving troops home or using more external cities.`);
+  }
+  const extTot=extI+extC;
+  const lbCap=Math.ceil(extTot/R.extCap),lbSender=Math.max(0,...eCount),lb=Math.max(lbCap,lbSender);
+  if(extKeys.length>lb)add('info',`External cities used: ${extKeys.length}. The lower bound is ${lb} (${fmt(extTot)} ÷ ${kf(R.extCap)} cap = ${lbCap}; most external marches from one sender = ${lbSender}). Exact march sizes don't always pack tighter.`);
+  const missing=(g.members||[]).filter(m=>(m.name||'').trim()&&!m.excluded&&!hasData(m));
+  const errs=A.filter(a=>a.st==='bad').length+iss.filter(i=>i.l==='err').length,warns=A.filter(a=>a.st==='warn').length+iss.filter(i=>i.l==='warn').length;
+  return{R,S,RC,rows,EX,extKeys,inc,out,home,senders,recvOnly,msgs,A,iss,nm,excluded,missing,
+    sum:{sumAvI,sumAvC,depI,depC,homeI,homeC,intI,intC,extI,extC,intM:rows.filter(r=>!r.ext).length,extM:rows.filter(r=>r.ext).length},
+    status:errs?'bad':warns?'warn':'ok',errs,warns};
+}
+
+/* ---------------- data + sync ---------------- */
+let sampleFn=null,imgLimits=null,shot={items:[],status:'',busy:false,ctl:null};
+let db=null,mode='connecting',groups={},loaded=false,readOnly=false,curTab='members',pendingRender=false,lastRemoved=null,toastTimer=null;
+const dirty=new Set();let saveTimer=null,busy=false,again=false;
+const LS='vk21-groups-v1';
+function clean(id,v){
+  const g={id,name:String(v.name||'Untitled group'),leader:String(v.leader||''),updated:+v.updated||0,
+    rules:{...DEF},members:[],fixed:[],exclusive:[],externals:String(v.externals||''),notes:String(v.notes||'')};
+  for(const k in DEF)if(isNum(v.rules?.[k]))g.rules[k]=v.rules[k];
+  for(const m of Array.isArray(v.members)?v.members:[]){if(!m||typeof m!=='object')continue;
+    const o={id:String(m.id||uid()),name:String(m.name||''),role:['strong','weak'].includes(m.role)?m.role:'',excluded:!!m.excluded,at:+m.at||0};
+    for(const f of NUMF)o[f]=isNum(m[f])?m[f]:null;g.members.push(o)}
+  for(const f of Array.isArray(v.fixed)?v.fixed:[])if(f&&typeof f==='object')g.fixed.push({id:String(f.id||uid()),from:String(f.from||''),to:String(f.to||''),type:['inf','cav'].includes(f.type)?f.type:'any'});
+  g.exclusive=(Array.isArray(v.exclusive)?v.exclusive:[]).map(String);
+  return g;
+}
+function setSync(t){$('#sync').textContent=t}
+function touch(){
+  const g=cur();if(!g)return;g.updated=Date.now();dirty.add(g.id);
+  if(readOnly){setSync('Not saved: view only');return}
+  setSync('Saving…');clearTimeout(saveTimer);saveTimer=setTimeout(flush,700);
+}
+async function flush(){
+  if(busy){again=true;return}busy=true;
+  try{
+    for(const id of [...dirty]){
+      dirty.delete(id);
+      if(mode==='db'){const g=groups[id];if(g)await db.collection('groups').doc(id).set(JSON.parse(JSON.stringify(g)))}
+    }
+    if(mode==='local')saveLocal();
+    setSync(mode==='db'?'Saved · shared':'Saved on this device');
+  }catch(e){
+    if(e&&e.code==='invalid_argument'){readOnly=true;setSync('View only');render()}
+    else if(e&&e.code==='quota_exceeded'){setSync('Storage full');toast('Storage is full. Delete old groups to save.')}
+    else{setSync('Not saved, retrying…');setTimeout(()=>{for(const id in groups)if(groups[id].id===cur()?.id)dirty.add(id);flush()},2500+Math.random()*1500)}
+  }
+  busy=false;if(again){again=false;flush()}
+}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(groups))}catch{}}
+function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LS)||'{}');for(const id in v)groups[id]=clean(id,v[id])}catch{}}
+async function removeGroup(id){
+  delete groups[id];dirty.delete(id);
+  if(mode==='db'){try{await db.collection('groups').doc(id).delete()}catch(e){if(e?.code==='invalid_argument'){readOnly=true}toast('Could not delete the group.')}}else saveLocal();
+  location.hash='';render();
+}
+function startLocal(){mode='local';loadLocal();loaded=true;setSync('Saved on this device only');render()}
+const bootSample=async()=>{
+  try{const s=window.claude&&window.claude.use?await window.claude.use('sample'):null;if(!s)return;
+    const lim=await s.limits().catch(()=>null);if(!lim||!lim.images)return;
+    sampleFn=s;imgLimits=lim.images;softRender();}catch{}
+};
+const boot=async()=>{
+  const timer=setTimeout(()=>{if(!loaded){setSync('Still connecting…');render()}},10000);
+  let d=null;
+  try{d=window.claude&&window.claude.use?await window.claude.use('db'):null}catch{d=null}
+  if(!d){clearTimeout(timer);startLocal();return}
+  db=d;mode='db';
+  db.collection('groups').onSnapshot(snap=>{
+    const next={};
+    for(const doc of snap.docs){const v=doc.data();if(v&&typeof v==='object')next[doc.id]=clean(doc.id,v)}
+    for(const id of dirty)if(groups[id])next[id]=groups[id];
+    groups=next;
+    if(!snap.metadata.fromCache){loaded=true;clearTimeout(timer);if(!busy&&!dirty.size)setSync('Live · shared')}
+    else if(!loaded){loaded=true}
+    softRender();
+  },e=>{clearTimeout(timer);setSync('Offline');toast('Lost connection to shared data. Changes may not save.')});
+};
+
+/* ---------------- views ---------------- */
+const cur=()=>{const h=location.hash.match(/^#g-([A-Za-z0-9]+)$/);return h&&groups[h[1]]||null};
+function softRender(){
+  const a=document.activeElement;
+  if(a&&$('#view').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){pendingRender=true;return}
+  render();
+}
+function render(){
+  pendingRender=false;
+  const v=$('#view');const g=cur();
+  const ro=readOnly?`<div class="banner">You can view this planner but your changes won't be saved. Ask the owner to invite you as an <b>Editor</b>.</div>`:'';
+  const lm=mode==='local'?`<div class="banner">Groups are saved on this phone or computer only. To back up a group or hand it to another leader, open it and use <b>Copy group data</b> at the bottom of the Members tab.</div>`:'';
+  if(!loaded){v.innerHTML=`<p class="hint">Loading shared groups…</p>`;return}
+  if(!g){v.innerHTML=ro+lm+homeView();return}
+  v.innerHTML=ro+lm+groupView(g);
+}
+function ago(t){if(!t)return'never';const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';return Math.floor(s/86400)+' d ago'}
+function homeView(){
+  const list=Object.values(groups).sort((a,b)=>b.updated-a.updated);
+  return`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:32px">Groups</h2><div class="row"><button class="pri" data-a="newg">New group</button><button data-a="toggleimp">Load group data</button><button data-a="sample">Add sample group</button></div></div>
+  <div id="imp" class="box" hidden><h3>Load group data</h3><p class="hint">Paste group data copied from this planner (it starts with VK21:).</p><textarea id="impT" placeholder="VK21:…"></textarea><div class="row" style="margin-top:8px"><button class="pri" data-a="doimp">Load group</button><span class="hint" id="impMsg"></span></div></div>
+  <p class="hint">Each leader keeps one group. Open yours, enter your members' numbers, then build the plan.</p>
+  ${list.length?`<div class="grid">${list.map(g=>{const n=g.members.filter(m=>m.name.trim()).length,d=g.members.filter(m=>m.name.trim()&&hasData(m)).length;
+  return`<button class="gcard" data-a="open" data-id="${esc(g.id)}"><b>${esc(g.name)}</b><span>${g.leader?'Leader: '+esc(g.leader)+' · ':''}${n} member${n===1?'':'s'} · ${d} with troop data</span><span>Updated ${ago(g.updated)}</span></button>`}).join('')}</div>`
+  :`<div class="empty"><p>No groups yet.</p><p>Tap <b>New group</b> to start yours, or <b>Add sample group</b> to try the planner with sample numbers.</p></div>`}`;
+}
+function groupView(g){
+  const n=g.members.length;
+  return`<div class="gbar"><button data-a="home">← All groups</button><label>Group name<input data-g="name" value="${esc(g.name)}"></label><label>Leader<input data-g="leader" value="${esc(g.leader)}" placeholder="Your name"></label></div>
+  <div class="tabs" role="tablist">${[['members',`Members (${n})`],['rules','Rules'],['plan','Plan']].map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${curTab===k}">${l}</button>`).join('')}</div>
+  <div id="pane">${curTab==='members'?membersView(g):curTab==='rules'?rulesView(g):planView(g)}</div>`;
+}
+const numVal=v=>v==null?'':fmt(v);
+function calcLine(g,m){
+  const R={...DEF,...g.rules};
+  if(m.excluded)return'Excluded from this plan';
+  if(!hasData(m))return someData(m)?'<span class="warn">Incomplete: fill Infantry, Cavalry and March size, or leave all blank to receive only</span>':'Receives only (no troop data)';
+  const n=m.marches>0?m.marches:R.maxMarches,capT=m.cap*n,dI=Math.min(m.inf,capT),dC=Math.min(m.cav,capT-dI),t=dI+dC,mm=Math.ceil(t/m.cap);
+  const hI=m.inf-dI,hC=m.cav-dC;
+  return`Sends <b>${fmt(t)}</b> in ${mm} march${mm===1?'':'es'}${hI||hC?` · Home ${fmt(hI)} Inf + ${fmt(hC)} Cav`:''}${hC>0?' · <b>receives Infantry only</b>':''}${m.cap>R.extCap?` · <span class="warn">march over ${kf(R.extCap)}: internal targets only</span>`:''}`;
+}
+function memberCard(g,m){
+  return`<div class="mcard${m.excluded?' ex':''}" data-id="${esc(m.id)}">
+  <div class="mtop"><input data-f="name" value="${esc(m.name)}" placeholder="Player name" aria-label="Player name"><select data-f="role" aria-label="Role"><option value=""${m.role===''?' selected':''}>Normal</option><option value="strong"${m.role==='strong'?' selected':''}>Stronger</option><option value="weak"${m.role==='weak'?' selected':''}>Weaker city</option></select><button class="ghost" data-a="delm" aria-label="Remove ${esc(m.name)}">×</button></div>
+  <div class="nums">
+  <label>Infantry<input data-f="inf" inputmode="decimal" value="${numVal(m.inf)}" placeholder="0"></label>
+  <label>Cavalry<input data-f="cav" inputmode="decimal" value="${numVal(m.cav)}" placeholder="0"></label>
+  <label>March size<input data-f="cap" inputmode="decimal" value="${numVal(m.cap)}" placeholder="e.g. 250,000"></label>
+  <label>Marches<input data-f="marches" inputmode="numeric" value="${m.marches==null?'':m.marches}" placeholder="${g.rules.maxMarches}"></label>
+  <label class="rc">Reinforcement cap <small>(optional: most troops their city can take in)</small><input data-f="rcap" inputmode="decimal" value="${numVal(m.rcap)}" placeholder="e.g. 965,000"></label>
+  </div>
+  <div class="mfoot"><span class="calc">${calcLine(g,m)}</span><label class="chk"><input type="checkbox" data-f="excluded"${m.excluded?' checked':''}> Exclude</label></div></div>`;
+}
+function membersView(g){
+  return`<div class="row" style="margin-bottom:12px"><button class="pri" data-a="togglechat">Paste chat message</button>${imgLimits?'<button data-a="toggleshot">Read screenshots</button>':''}<button data-a="addm">Add player</button><button data-a="togglepaste">Paste a list</button></div>
+  ${imgLimits?shotBox():''}
+  <div id="chat" class="box" hidden><h3>Paste a chat message</h3><p class="hint">In game chat, long-press a player's reply, copy it, and paste it here. Messages like “6 marches, 521,608 inf, 523,463 cav, 147 710 march cap, 965k reinforcement cap” are read as written, including Arabic labels and shorthand like 497 for 497,000.</p>
+  <label>Player name<input id="chatName" list="names" placeholder="Who sent it" autocomplete="off"></label>
+  <datalist id="names">${g.members.filter(m=>m.name.trim()).map(m=>`<option value="${esc(m.name)}">`).join('')}</datalist>
+  <label style="margin-top:8px">Message<textarea id="chatT" placeholder="6 marches&#10;521,608 inf&#10;523,463 cav&#10;965k reinforcement cap&#10;147 710 march cap"></textarea></label>
+  <div id="chatPrev" class="hint" aria-live="polite"></div>
+  <div class="row" style="margin-top:8px"><button class="pri" data-a="dochat">Save player</button><span class="hint">Saving a name that's already in the group updates their numbers.</span></div></div>
+  <div id="paste" class="box" hidden><h3>Paste a list</h3><p class="hint">Paste a whole roster file. Either a block per player (name on its own line, then lines like “Marches 6”, “March size 166,210”, “Inf 833,577”, “Cav 415k”), or one player per line: <b>name, infantry, cavalry, march size, marches, reinforcement cap</b>. Leave the numbers off for members who only receive. A name that's already in the group gets their numbers updated.</p>
+  <textarea id="pasteT" placeholder="Ragnar, 900000, 700000, 250000, 6&#10;Astrid, 380k, 260k, 160k&#10;Helga"></textarea><div class="row" style="margin-top:8px"><button class="pri" data-a="dopaste">Add to group</button><span class="hint" id="pasteMsg"></span></div></div>
+  <p class="hint">Numbers can be typed as 1250000, 1,250,000, 1.25m, or in thousands like chat shorthand: 497 means 497,000. Leave a player's numbers blank if they only receive. Marches defaults to ${g.rules.maxMarches}. Archers aren't needed; they stay home.</p>
+  ${g.members.length?`<div class="mlist">${g.members.map(m=>memberCard(g,m)).join('')}</div>`:`<div class="empty">No players yet. Tap <b>Add player</b> or <b>Paste a list</b>.</div>`}
+  ${g.members.length?`<div class="row" style="margin-top:12px"><button data-a="addm">Add player</button><button class="pri" data-tab="plan">Build plan →</button></div>`:''}
+  <details style="margin-top:24px"><summary>Back up or move this group</summary><p class="hint">Copies everything in this group as one block of text. Keep it somewhere safe, or send it to another leader, who can paste it into <b>Load group data</b> on the Groups page.</p><button data-a="copyg">Copy group data</button></details>
+  <details><summary>Delete this group</summary><button data-a="delg" style="border-color:var(--bad);color:var(--bad)">Delete “${esc(g.name)}”</button></details>`;
+}
+function shotBox(){
+  const open=shot.open?'':' hidden';
+  const items=shot.items.map((it,k)=>`<div class="mcard" data-k="${k}">
+    <div class="mtop" style="grid-template-columns:minmax(0,1fr) auto"><input data-sf="name" value="${esc(it.name)}" aria-label="Player name"><label class="chk"><input type="checkbox" data-sf="on"${it.on?' checked':''}> Save</label></div>
+    <div class="nums">${['inf','cav','cap','marches','rcap'].map(f=>`<label${f==='rcap'?' class="rc"':''}>${LAB[f]}<input data-sf="${f}" inputmode="decimal" value="${it[f]==null?'':f==='marches'?it[f]:fmt(it[f])}"${it[f]==null&&f!=='rcap'&&f!=='marches'?' class="bad"':''}></label>`).join('')}</div>
+    <div class="calc">Read as: “${esc(it.text.replace(/\n+/g,' / '))}”</div></div>`).join('');
+  return`<div id="shot" class="box"${open}><h3>Read screenshots</h3>
+  <p class="hint">Add screenshots of the chat where players posted their numbers. The planner fills in what it reads; <b>check every number against the screenshot</b> and fix any mistakes before saving. Copy and paste is more exact when you can use it.</p>
+  <label>Screenshots<input type="file" id="shotF" accept="${esc((imgLimits.mediaTypes||['image/png','image/jpeg']).join(','))}" multiple></label>
+  <div class="row" style="margin-top:8px"><button class="pri" data-a="readshot"${shot.busy?' disabled':''}>Read screenshots</button>${shot.busy?'<button data-a="stopshot">Stop</button>':''}<span class="hint" id="shotS" aria-live="polite">${esc(shot.status)}</span></div>
+  ${items?`<div class="mlist" style="margin-top:12px">${items}</div><div class="row" style="margin-top:10px"><button class="pri" data-a="saveshot">Save checked players</button><button data-a="clearshot">Discard</button></div>`:''}</div>`;
+}
+const SHOT_PROMPT=`These are screenshots of chat from the mobile game Kingshot. Players reply with their own troop numbers for the Vikings event: number of marches, march capacity (march size), infantry, cavalry, and sometimes reinforcement capacity. Messages may be in any language; Arabic is common (المسيرات = marches, سعة المسيرة = march capacity, المشاة = infantry, الفرسان = cavalry).
+
+Transcribe every message in which a player states their OWN numbers. Skip messages that ask for numbers, messages that are only @mentions, and plan messages that list sends with arrows (→) or lines like "Send:" and "Receives:".
+
+For each message give:
+- "name": the player name shown above the bubble, without the [TAG] alliance prefix
+- "text": the message exactly as written, one line per line, keeping every digit, space, comma, dot and label. Do not convert, round or calculate anything. Drop @mentions.
+
+Reply with only JSON: {"players":[{"name":"...","text":"..."}]}. If one player posted more than once, include each message in screenshot order. If none, reply {"players":[]}.`;
+async function readShots(files){
+  const max=imgLimits.maxCount||5;const list=[...files];
+  shot.busy=true;shot.ctl=new AbortController();shot.status=`Reading ${list.length} screenshot${list.length>1?'s':''}… this can take up to a minute.`;render();
+  const found=[];
+  try{
+    for(let i=0;i<list.length;i+=max){
+      const res=await sampleFn.json(SHOT_PROMPT,{images:list.slice(i,i+max),signal:shot.ctl.signal});
+      for(const p of Array.isArray(res?.players)?res.players:[]){
+        const name=String(p?.name||'').replace(/^\s*\[[^\]]*\]\s*/,'').trim(),text=String(p?.text||'');
+        if(!name||!text)continue;
+        const {out}=parseChat(text);
+        if(!Object.keys(out).length)continue;
+        const prev=found.find(f=>f.name.toLowerCase()===name.toLowerCase());
+        if(prev)Object.assign(prev,out,{text});else found.push({name,text,on:true,inf:null,cav:null,cap:null,marches:null,rcap:null,...out});
+      }
+    }
+    shot.items=shot.items.concat(found);
+    shot.status=found.length?`Found ${found.length} player${found.length>1?'s':''}. Check the numbers below, then save.`:'No player numbers found in those screenshots.';
+  }catch(e){
+    const c=e&&e.code;
+    shot.status=c==='cancelled'?'Stopped.':c==='not_granted'||c==='sampling_disabled'?'Screenshot reading isn’t allowed for this account.':c==='rate_limited'?'Too many requests right now. Try again in a minute.':c==='image_rejected'?'One of those images couldn’t be read. Try a PNG or JPEG screenshot.':'Couldn’t read the screenshots. Try again, or paste the chat text instead.';
+    if(c==='not_granted'||c==='sampling_disabled'||c==='images_unavailable')imgLimits=null;
+  }
+  shot.busy=false;shot.ctl=null;render();
+}
+function rulesView(g){
+  const R=g.rules,named=g.members.filter(m=>m.name.trim());
+  const opt=(sel)=>`<option value="">Choose…</option>`+named.map(m=>`<option value="${esc(m.id)}"${m.id===sel?' selected':''}>${esc(m.name)}</option>`).join('');
+  const rn=[['maxMarches','Max marches per player'],['intMin','City minimum'],['intPref','City target'],['intMax','City maximum'],['noDataMin','Receive-only minimum'],['extCap','External city cap']];
+  return`<div class="box"><h3>Limits</h3><div class="rgrid">${rn.map(([k,l])=>`<label>${l}<input data-r="${k}" inputmode="decimal" value="${k==='maxMarches'?R[k]:fmt(R[k])}"></label>`).join('')}</div>
+  <p class="hint">Weaker cities aim for at least the city target. Mark players as Stronger or Weaker city on the Members tab.</p></div>
+  <div class="box"><h3>Fixed assignments</h3><p class="hint">A march that must happen. Type: Any, Infantry only or Cavalry only.</p>
+  ${g.fixed.map((f,i)=>`<div class="fx" data-i="${i}"><select data-fx="from" aria-label="Sender">${opt(f.from)}</select><span class="arr">→</span><select data-fx="to" aria-label="Recipient">${opt(f.to)}</select><select data-fx="type" aria-label="Troop type"><option value="any"${f.type==='any'?' selected':''}>Any</option><option value="inf"${f.type==='inf'?' selected':''}>Inf</option><option value="cav"${f.type==='cav'?' selected':''}>Cav</option></select><button class="ghost" data-a="delfx" aria-label="Remove">×</button></div>`).join('')}
+  <button data-a="addfx">Add fixed assignment</button></div>
+  <div class="box"><h3>Exclusive recipients</h3><p class="hint">These players receive only from their fixed senders above.</p>
+  <div class="chips">${named.map(m=>`<label><input type="checkbox" data-ex="${esc(m.id)}"${g.exclusive.includes(m.id)?' checked':''}>${esc(m.name)}</label>`).join('')||'<span class="hint">Add players first.</span>'}</div></div>
+  <div class="box"><h3>Named external targets</h3><p class="hint">One per line, in order. Unnamed ones show as External 1, External 2…</p><textarea data-g="externals" placeholder="Allied city A&#10;Allied city B">${esc(g.externals)}</textarea></div>
+  <div class="box"><h3>Notes</h3><textarea data-g="notes" placeholder="Anything else the group should know">${esc(g.notes)}</textarea></div>`;
+}
+function planView(g){
+  const named=g.members.filter(m=>m.name.trim()&&!m.excluded);
+  if(!named.length)return`<div class="empty">Add players on the Members tab first.</div>`;
+  if(!named.some(hasData))return`<div class="empty">No one has troop data yet. Enter Infantry, Cavalry and March size for at least one player.</div>`;
+  let P;try{P=solve(g)}catch(e){return`<div class="banner">Couldn't build the plan: ${esc(e.message)}</div>`}
+  window.__plan=P;
+  const {sum,nm,S,RC,inc,out,home,senders}=P;
+  const ic={ok:'✅',warn:'⚠️',bad:'❌'};
+  const st={ok:'Meets requirements',warn:'Exceptions: see notes',bad:'Restriction violated'}[P.status];
+  const allText=P.msgs.flatMap(m=>m.parts).join('\n\n');
+  const tot=o=>o.inf+o.cav;
+  const maxIn=Math.max(P.R.intMax,...Object.keys(RC).map(id=>tot(inc[id])));
+  let h=`<div class="status"><span class="big">${ic[P.status]}</span><div class="kp"><b>${st}</b><span>${P.errs} error${P.errs===1?'':'s'} · ${P.warns} warning${P.warns===1?'':'s'}</span></div><span class="sep"></span>
+  <div class="kp"><b>${kf(sum.depI+sum.depC)}</b><span>deployed</span></div><div class="kp"><b>${sum.intM} / ${sum.extM}</b><span>internal / external marches</span></div><div class="kp"><b>${P.extKeys.length}</b><span>external cities</span></div></div>
+  <div class="row" style="margin-bottom:14px"><button class="pri" data-a="copyall">Copy all messages</button><button data-a="rebuild">Rebuild plan</button></div>
+  <pre id="allText" hidden>${esc(allText)}</pre>`;
+  if(P.iss.length||P.missing.length||P.excluded.length){
+    h+=`<div class="box"><h3>Exceptions and notes</h3><ul class="issues">${P.iss.map(i=>`<li class="${i.l==='err'?'bad':i.l==='warn'?'warn':''}">${i.l==='err'?'❌':i.l==='warn'?'⚠️':'ℹ️'} ${esc(i.t)}</li>`).join('')}
+    ${P.missing.length?`<li>Receive-only (no troop data): ${esc(P.missing.map(m=>m.name).join(', '))}</li>`:''}
+    ${P.excluded.length?`<li>Excluded: ${esc(P.excluded.map(m=>m.name).join(', '))}</li>`:''}</ul></div>`;
+  }
+  // incoming chart
+  h+=`<div class="box"><h3>Incoming per city</h3><p class="hint">Blue Infantry, orange Cavalry. Excludes troops at home. Target ${kf(P.R.intMin)}–${kf(P.R.intMax)}.</p><div class="scroll"><table class="rec"><thead><tr><th>City</th><th>Incoming</th><th>Total</th><th>Status</th></tr></thead><tbody>
+  ${Object.keys(RC).map(id=>{const i=inc[id],x=tot(i),r=RC[id];const s=r.excl&&!i.list.length?'—':x<r.lo?`<span class="warn">⚠️ low</span>`:x>r.hi?`<span class="warn">⚠️ high</span>`:`<span class="ok">✅</span>`;
+  return`<tr><td>${esc(nm[id])}${r.infOnly?' <small class="inf">Inf only</small>':''}${r.noData?' <small>receive-only</small>':''}${r.role==='weak'?' <small>weaker</small>':''}</td><td><div class="bar" title="${fmt(i.inf)} Inf, ${fmt(i.cav)} Cav"><i class="bi" style="width:${i.inf/maxIn*100}%"></i><i class="bc" style="width:${i.cav/maxIn*100}%"></i></div></td><td>${fmt(x)}</td><td>${s}</td></tr>`}).join('')}</tbody></table></div></div>`;
+  // A
+  h+=`<div class="box"><h3>A. Troop summary</h3><div class="scroll"><table><thead><tr><th>Player</th><th>Inf</th><th>Cav</th><th>Total</th><th>March</th><th>Marches</th><th>Max deploy</th><th>Home Inf</th><th>Home Cav</th><th>Reinf. cap</th><th>Inf-only</th></tr></thead><tbody>
+  ${senders.map(id=>{const s=S[id],m=s.m;return`<tr><td>${esc(nm[id])}</td><td>${fmt(m.inf)}</td><td>${fmt(m.cav)}</td><td>${fmt(m.inf+m.cav)}</td><td>${fmt(m.cap)}</td><td>${out[id].list.length} / ${s.n}</td><td>${fmt(tot(out[id]))}</td><td>${fmt(home[id].inf)}</td><td>${fmt(home[id].cav)}</td><td>${RC[id].rcap<Infinity?fmt(RC[id].rcap):'—'}</td><td>${RC[id].infOnly?'Yes':'No'}</td></tr>`}).join('')}
+  ${P.recvOnly.map(id=>`<tr><td>${esc(nm[id])}</td><td colspan="8" style="text-align:left;color:var(--mute)">No troop data: receives only</td><td>${RC[id].rcap<Infinity?fmt(RC[id].rcap):'—'}</td><td>—</td></tr>`).join('')}</tbody></table></div></div>`;
+  // B
+  const mcard=(m)=>m.parts.map((p,k)=>`<div class="msg"><div class="mh"><span>${esc(nm[m.who])}${m.parts.length>1?` · part ${k+1}/${m.parts.length}`:''} · ${p.length} chars</span><button class="ghost" data-copy="${esc(p)}">Copy</button></div><pre>${esc(p)}</pre></div>`).join('');
+  h+=`<div class="box"><h3>B. Individual assignments</h3><p class="hint">Internal targets first, external last. “partial” marks the final march with the exact remaining troops.</p><div class="msgs">${P.msgs.filter(m=>m.kind==='send').map(mcard).join('')}</div></div>`;
+  if(P.recvOnly.length)h+=`<div class="box"><h3>C. Members without troop data</h3><div class="msgs">${P.msgs.filter(m=>m.kind==='recv').map(mcard).join('')}</div></div>`;
+  // D
+  h+=`<div class="box"><h3>D. External summary</h3>${P.extKeys.length?`<div class="scroll"><table class="stack"><thead><tr><th>City</th><th>Senders</th><th>Inf</th><th>Cav</th><th>Total</th></tr></thead><tbody>
+  ${P.extKeys.map(k=>{const i=inc[k];return`<tr><td>${esc(P.EX[k].name)}</td><td style="text-align:left;white-space:normal">${i.list.map(r=>`${esc(nm[r.from])} ${kf(r.z)}`).join(', ')}</td><td>${fmt(i.inf)}</td><td>${fmt(i.cav)}</td><td>${fmt(tot(i))} ${tot(i)<=P.R.extCap?'✅':'❌'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="hint">No external cities needed.</p>'}</div>`;
+  // E
+  h+=`<div class="box"><h3>E. Group summary</h3><div class="scroll"><table><thead><tr><th></th><th>Infantry</th><th>Cavalry</th><th>Total</th></tr></thead><tbody>
+  <tr><td>Available (senders)</td><td>${fmt(sum.sumAvI)}</td><td>${fmt(sum.sumAvC)}</td><td>${fmt(sum.sumAvI+sum.sumAvC)}</td></tr>
+  <tr><td>Deployed</td><td>${fmt(sum.depI)}</td><td>${fmt(sum.depC)}</td><td>${fmt(sum.depI+sum.depC)}</td></tr>
+  <tr><td>Internal incoming (${sum.intM} marches)</td><td>${fmt(sum.intI)}</td><td>${fmt(sum.intC)}</td><td>${fmt(sum.intI+sum.intC)}</td></tr>
+  <tr><td>External incoming (${sum.extM} marches)</td><td>${fmt(sum.extI)}</td><td>${fmt(sum.extC)}</td><td>${fmt(sum.extI+sum.extC)}</td></tr>
+  <tr><td>Home</td><td>${fmt(sum.homeI)}</td><td>${fmt(sum.homeC)}</td><td>${fmt(sum.homeI+sum.homeC)}</td></tr></tbody></table></div></div>`;
+  // audit
+  h+=`<div class="box"><h3>Mandatory audit</h3><ul class="audit">${P.A.map(a=>`<li><span>${ic[a.st]}</span><span><b>${esc(a.name)}</b>${a.detail?`<br><small class="hint">${esc(a.detail)}</small>`:''}</span></li>`).join('')}</ul>
+  <p class="hint">This plan deploys the most troops the rules allow and balances cities by the targets above. It is not proven to give the highest possible Vikings score.</p></div>`;
+  // master table
+  h+=`<details class="box"><summary>Master assignment table (${P.rows.length} marches)</summary><div class="scroll"><table><thead><tr><th>Sender</th><th>Recipient</th><th>Inf</th><th>Cav</th><th>March</th></tr></thead><tbody>
+  ${P.rows.map(r=>`<tr><td>${esc(nm[r.from])}</td><td style="text-align:left">${esc(r.ext?P.EX[r.to].name:nm[r.to])}${r.fixed?' (fixed)':''}</td><td class="inf">${fmt(r.inf)}</td><td class="cav">${fmt(r.cav)}</td><td>${fmt(r.z)}${r.partial?' (partial)':''}</td></tr>`).join('')}</tbody></table></div></details>`;
+  return h;
+}
+
+/* ---------------- events ---------------- */
+function toast(t,undo){
+  $('#toastT').textContent=t;$('#toastB').hidden=!undo;$('#toast').hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('#toast').hidden=true;lastRemoved=null},6000);
+}
+function ask(title,text,yes){
+  $('#mT').textContent=title;$('#mP').textContent=text;$('#modal').hidden=false;$('#mNo').focus();
+  $('#mYes').onclick=()=>{$('#modal').hidden=true;yes()};
+}
+$('#mNo').onclick=()=>{$('#modal').hidden=true};
+$('#toastB').onclick=()=>{
+  const g=cur();if(lastRemoved&&g&&g.id===lastRemoved.gid){g.members.splice(lastRemoved.i,0,lastRemoved.m);touch();render()}
+  lastRemoved=null;$('#toast').hidden=true;
+};
+function newGroup(name,members){
+  const id='g'+uid();
+  groups[id]={id,name,leader:'',updated:Date.now(),rules:{...DEF},members:members||[],fixed:[],exclusive:[],externals:'',notes:''};
+  location.hash='g-'+id;curTab='members';dirty.add(id);touch();
+}
+const blank=()=>({id:uid(),name:'',role:'',excluded:false,at:Date.now(),inf:null,cav:null,cap:null,marches:null,rcap:null});
+function sample(){
+  const d=[['Ragnar',900000,700000,250000,'strong'],['Freya',600000,500000,220000,'strong'],['Bjorn',450000,300000,180000,''],['Astrid',380000,260000,160000,''],['Leif',300000,220000,150000,''],['Sigrid',250000,150000,140000,''],['Erik',180000,120000,120000,'weak'],['Ingrid',150000,90000,110000,'weak']];
+  const ms=d.map(([name,inf,cav,cap,role])=>({...blank(),name,inf,cav,cap,role}));
+  ms.push({...blank(),name:'Olaf'},{...blank(),name:'Helga'});
+  newGroup('Sample group (sample numbers)',ms);
+}
+function parseBlocks(text){
+  const players=[];let cur=null;
+  for(const raw of String(text).replace(/@\S+/g,' ').split(/\n/)){
+    const line=raw.trim().replace(/^[-•*\d]+[.)]\s+(?=\D)/,'');
+    if(!line){cur=null;continue}
+    const hasNum=/\d/.test(line),k=kw(line.replace(/[\d.,:\s]+/g,' '));
+    const nameLine=!k&&!/^[\d\s.,:km]+$/i.test(line);
+    if(nameLine){cur={name:line.replace(/^\s*\[[^\]]*\]\s*/,'').replace(/[:\-–—]+$/,'').trim(),lines:[]};players.push(cur);continue}
+    if(cur&&hasNum)cur.lines.push(line);
+  }
+  return players.filter(p=>p.name).map(p=>({name:p.name,...parseChat(p.lines.join('\n'))}));
+}
+function parsePaste(g,text){
+  let added=0,updated=0,bad=[];
+  const lines=String(text).split(/\n/).map(l=>l.trim()).filter(Boolean);
+  if(lines.some(l=>/\d/.test(l)&&kw(l.replace(/[\d.,:\s]+/g,' ')))){
+    for(const p of parseBlocks(text)){
+      let m=g.members.find(x=>x.name.trim().toLowerCase()===p.name.toLowerCase());
+      if(!m){m={...blank(),name:p.name};g.members.push(m);added++}else updated++;
+      Object.assign(m,p.out);if(Object.keys(p.out).length)m.at=Date.now();
+      if(p.unread.length)bad.push(`${p.name} (${p.unread.join(', ')})`);
+      else if(!hasData(m)&&Object.keys(p.out).length)bad.push(`${p.name} (missing ${['inf','cav','cap'].filter(f=>m[f]==null).map(f=>LAB[f]).join(', ')})`);
+    }
+    return{added,updated,bad};
+  }
+  for(const raw of text.split(/\n/)){
+    const line=raw.trim();if(!line)continue;
+    let parts=line.split(/[\t;|]|,(?=\s*[^\d\s])|,\s+|\s{2,}/).map(s=>s.trim()).filter(Boolean);
+    if(parts.length===1){const t=line.split(/\s+/);let k=t.length;while(k>1&&!Number.isNaN(parseNum(t[k-1]))&&parseNum(t[k-1])!=null)k--;parts=[t.slice(0,k).join(' '),...t.slice(k)]}
+    const name=parts[0];const ORDER=['inf','cav','cap','marches','rcap'];const nums=parts.slice(1).map((x,i)=>parseNum(x,ORDER[i]!=='marches'));
+    if(nums.some(n=>Number.isNaN(n))){bad.push(name);continue}
+    let m=g.members.find(x=>x.name.trim().toLowerCase()===name.toLowerCase());
+    if(!m){m={...blank(),name};g.members.push(m);added++}else updated++;
+    if(nums.length){ORDER.forEach((f,i)=>{if(i<nums.length)m[f]=nums[i]});m.at=Date.now()}
+  }
+  return{added,updated,bad};
+}
+const view=$('#view');
+view.addEventListener('click',e=>{
+  const t=e.target.closest('[data-a],[data-tab],[data-copy]');if(!t)return;
+  const g=cur();
+  if(t.dataset.copy!=null||t.dataset.a==='copyall'){
+    const text=t.dataset.a==='copyall'?$('#allText').textContent:t.dataset.copy;
+    const done=()=>{const o=t.textContent;t.textContent='Copied';setTimeout(()=>t.textContent=o,1400)};
+    try{navigator.clipboard.writeText(text).then(done,()=>toast('Couldn’t copy. Long-press the message text to copy it.'))}catch{toast('Couldn’t copy. Long-press the message text to copy it.')}
+    return;
+  }
+  if(t.dataset.tab){curTab=t.dataset.tab;render();window.scrollTo({top:0});return}
+  const a=t.dataset.a;
+  if(a==='newg')newGroup('New group',[blank()]);
+  else if(a==='sample')sample();
+  else if(a==='open'){location.hash='g-'+t.dataset.id;curTab='members'}
+  else if(a==='home')location.hash='';
+  else if(a==='addm'){g.members.push(blank());touch();render();const c=view.querySelectorAll('.mcard');c[c.length-1]?.querySelector('input')?.focus()}
+  else if(a==='delm'){const id=t.closest('.mcard').dataset.id,i=g.members.findIndex(m=>m.id===id);const m=g.members.splice(i,1)[0];lastRemoved={gid:g.id,i,m};touch();render();toast(`Removed ${m.name||'player'}.`,true)}
+  else if(a==='toggleimp'){const b=$('#imp');b.hidden=!b.hidden;if(!b.hidden)$('#impT').focus()}
+  else if(a==='doimp'){
+    try{const raw=$('#impT').value.trim().replace(/^VK21:/,'').replace(/\s+/g,'');
+      const v=JSON.parse(decodeURIComponent(escape(atob(raw))));if(!v||typeof v!=='object'||!Array.isArray(v.members))throw 0;
+      const id='g'+uid();const ng=clean(id,v);ng.id=id;ng.updated=Date.now();
+      if(Object.values(groups).some(x=>x.name===ng.name))ng.name+=' (loaded)';
+      groups[id]=ng;location.hash='g-'+id;curTab='members';dirty.add(id);touch();toast(`Loaded “${ng.name}”.`);
+    }catch{$('#impMsg').innerHTML='<span class="bad">That doesn’t look like group data. Copy it again and paste the whole thing.</span>'}
+  }
+  else if(a==='copyg'){
+    const data='VK21:'+btoa(unescape(encodeURIComponent(JSON.stringify(g))));
+    try{navigator.clipboard.writeText(data).then(()=>toast('Group data copied. Paste it somewhere safe or send it to another leader.'),()=>toast('Couldn’t copy automatically.'))}catch{toast('Couldn’t copy automatically.')}
+  }
+  else if(a==='toggleshot'){shot.open=!shot.open;$('#shot').hidden=!shot.open}
+  else if(a==='readshot'){const f=$('#shotF').files;if(!f||!f.length){$('#shotS').textContent='Choose one or more screenshots first.';return}shot.open=true;readShots(f)}
+  else if(a==='stopshot'){shot.ctl?.abort()}
+  else if(a==='clearshot'){shot.items=[];shot.status='';render()}
+  else if(a==='saveshot'){
+    let n=0;g.members=g.members.filter(m=>m.name.trim()||someData(m));
+    for(const it of shot.items){if(!it.on||!it.name.trim())continue;
+      let m=g.members.find(x=>x.name.trim().toLowerCase()===it.name.trim().toLowerCase());
+      if(!m){m={...blank(),name:it.name.trim()};g.members.push(m)}
+      for(const f of NUMF)if(it[f]!=null)m[f]=it[f];m.at=Date.now();n++}
+    shot.items=[];shot.status='';shot.open=false;touch();render();toast(`Saved ${n} player${n===1?'':'s'} from screenshots.`);
+  }
+  else if(a==='togglechat'){const p=$('#chat');p.hidden=!p.hidden;if(!p.hidden)$('#chatName').focus()}
+  else if(a==='dochat'){
+    const name=$('#chatName').value.trim(),{out}=parseChat($('#chatT').value);
+    if(!name){$('#chatPrev').innerHTML='<span class="bad">Add the player’s name first.</span>';$('#chatName').focus();return}
+    if(!Object.keys(out).length){$('#chatPrev').innerHTML='<span class="bad">No numbers found in that message.</span>';return}
+    g.members=g.members.filter(m=>m.name.trim()||someData(m));
+    let m=g.members.find(x=>x.name.trim().toLowerCase()===name.toLowerCase());const isNew=!m;
+    if(!m){m={...blank(),name};g.members.push(m)}
+    Object.assign(m,out);m.at=Date.now();touch();render();
+    $('#chat').hidden=false;$('#chatName').focus();
+    toast(`${isNew?'Added':'Updated'} ${name}.${hasData(m)?'':' Still missing: '+['inf','cav','cap'].filter(f=>m[f]==null).map(f=>({inf:'Infantry',cav:'Cavalry',cap:'March size'}[f])).join(', ')+'.'}`);
+  }
+  else if(a==='togglepaste'){const p=$('#paste');p.hidden=!p.hidden;if(!p.hidden)$('#pasteT').focus()}
+  else if(a==='dopaste'){const r=parsePaste(g,$('#pasteT').value);g.members=g.members.filter(m=>m.name.trim()||hasData(m)||g.members.length===1);touch();render();toast(`Added ${r.added}, updated ${r.updated}${r.bad.length?`. Check: ${r.bad.join('; ')}`:''}.`)}
+  else if(a==='addfx'){g.fixed.push({id:uid(),from:'',to:'',type:'any'});touch();render()}
+  else if(a==='delfx'){g.fixed.splice(+t.closest('.fx').dataset.i,1);touch();render()}
+  else if(a==='delg')ask('Delete this group?',`“${g.name}” and all its players will be removed for everyone.`,()=>removeGroup(g.id));
+  else if(a==='rebuild'){render();toast('Plan rebuilt from the latest numbers.')}
+});
+const LAB={inf:'Infantry',cav:'Cavalry',cap:'March size',marches:'Marches',rcap:'Reinforcement cap'};
+view.addEventListener('input',e=>{
+  const el=e.target,g=cur();if(!g)return;
+  if(el.id==='chatT'){const {out,unread}=parseChat(el.value);const k=Object.keys(LAB).filter(f=>out[f]!=null);
+    $('#chatPrev').innerHTML=(k.length?'Reads as: '+k.map(f=>`<b>${LAB[f]}</b> ${f==='marches'?out[f]:fmt(out[f])}`).join(' · '):'')+(unread.length?`<br><span class="warn">Couldn’t read: ${esc(unread.join(' | '))}</span>`:'');return}
+  if(el.id==='chatName')return;
+  if(el.dataset.sf&&el.dataset.sf!=='on'){const it=shot.items[+el.closest('[data-k]').dataset.k];if(!it)return;const f=el.dataset.sf;
+    if(f==='name'){it.name=el.value;return}
+    const v=parseNum(el.value,f!=='marches');const bad=Number.isNaN(v)||(v==null&&f!=='rcap'&&f!=='marches');el.classList.toggle('bad',bad);if(!Number.isNaN(v))it[f]=v;return}
+  if(el.dataset.g){g[el.dataset.g]=el.value;touch();return}
+  if(el.dataset.r){const v=parseNum(el.value);el.classList.toggle('bad',v==null||Number.isNaN(v)||v<=0);if(isNum(v)&&v>0){g.rules[el.dataset.r]=v;touch()}return}
+  const card=el.closest('.mcard');
+  if(card&&el.dataset.f){
+    const m=g.members.find(x=>x.id===card.dataset.id);if(!m)return;const f=el.dataset.f;
+    if(f==='name')m.name=el.value;
+    else if(NUMF.includes(f)){const v=parseNum(el.value,TROOPF.includes(f));const bad=Number.isNaN(v)||(f==='cap'&&v===0)||(f==='marches'&&v!=null&&(v<1||v>20));el.classList.toggle('bad',bad);if(!bad){m[f]=v;m.at=Date.now()}}
+    card.querySelector('.calc').innerHTML=calcLine(g,m);touch();
+  }
+});
+view.addEventListener('change',e=>{
+  const el=e.target,g=cur();if(!g)return;
+  const card=el.closest('.mcard');
+  if(card&&(el.dataset.f==='role'||el.dataset.f==='excluded')){const m=g.members.find(x=>x.id===card.dataset.id);if(!m)return;if(el.dataset.f==='role')m.role=el.value;else{m.excluded=el.checked;card.classList.toggle('ex',el.checked)}card.querySelector('.calc').innerHTML=calcLine(g,m);touch();return}
+  if(el.dataset.fx){const f=g.fixed[+el.closest('.fx').dataset.i];if(f){f[el.dataset.fx]=el.value;touch()}return}
+  if(el.dataset.sf==='on'){const it=shot.items[+el.closest('[data-k]').dataset.k];if(it)it.on=el.checked;return}
+  if(el.dataset.ex){const id=el.dataset.ex;g.exclusive=g.exclusive.filter(x=>x!==id);if(el.checked)g.exclusive.push(id);touch()}
+});
+view.addEventListener('focusout',e=>{
+  const el=e.target;
+  if(el.matches('.mcard [data-f]')&&TROOPF.includes(el.dataset.f)&&!el.classList.contains('bad')){const v=parseNum(el.value,true);if(isNum(v))el.value=fmt(v)}
+  if(el.matches('[data-sf]')&&['inf','cav','cap','rcap'].includes(el.dataset.sf)&&!el.classList.contains('bad')){const v=parseNum(el.value,true);if(isNum(v))el.value=fmt(v)}
+  if(el.matches('[data-r]')&&!el.classList.contains('bad')){const v=parseNum(el.value);if(isNum(v)&&el.dataset.r!=='maxMarches')el.value=fmt(v)}
+  if(pendingRender)setTimeout(()=>{const a=document.activeElement;if(!(a&&view.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()},0);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)$('#modal').hidden=true});
+addEventListener('hashchange',()=>{render();window.scrollTo({top:0})});
+window.__solve=solve;window.__parseChat=parseChat;window.__parseBlocks=parseBlocks;
+boot();bootSample();
+}
+</script>
+</body></html>
