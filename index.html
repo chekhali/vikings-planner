@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 11</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 12</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -256,6 +256,70 @@ function parseBlocks(text){
     if(cur&&hasNum)cur.lines.push(line);
   });
   return players.filter(p=>p.name).map(p=>({name:p.name,role:p.role,buffs:p.buffs,...parseChat(p.lines.join('\n'))}));
+}
+/* turns the screenshot reader's word boxes into clean lines, top to bottom: drops marks left of each bubble's
+   text edge and short bits far to the right (bubble borders, icons). "extra" are numbers from a digits-only
+   pass; any the first pass lost are put back on their line. */
+function shotLines(blocks,width,extra){
+  const out=[];const gapMax=Math.max(60,width*.11);
+  const isN=t=>/^\d[\d,.]*[kKmM]?$/.test(t);
+  for(const b of blocks||[])for(const p of b.paragraphs||[]){
+    const lines=(p.lines||[]).map(l=>(l.words||[]).filter(w=>w.text&&w.text.trim()).sort((a,c)=>a.bbox.x0-c.bbox.x0)).filter(ws=>ws.length);
+    const starts=lines.map(ws=>(ws.find(w=>w.text.length>1||ws.length===1)||ws[0]).bbox.x0).sort((a,c)=>a-c);
+    const edge=starts.length>2?starts[Math.floor(starts.length/2)]:0;
+    for(const ws of lines){
+      const y0=Math.min(...ws.map(w=>w.bbox.y0)),y1=Math.max(...ws.map(w=>w.bbox.y1));
+      if(ws.some(w=>/\[[A-Za-z0-9]{2,5}\]/.test(w.text))){out.push({y0,y1,ws,head:true});continue}
+      let k=ws.filter(w=>w.bbox.x1>=edge-6&&!(w.confidence<30&&w.text.length<3));
+      const keep=[];for(const w of k){const prev=keep[keep.length-1];if(prev&&w.bbox.x0-prev.bbox.x1>gapMax&&w.text.length<=3)continue;keep.push(w)}
+      if(keep.length)out.push({y0,y1,ws:keep,edge:keep[0].bbox.x0});
+    }
+  }
+  const ov=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0);
+  for(const w of extra||[]){
+    const t=w.text.replace(/[.,]+$/,'');if(!isN(t)||t.length<2)continue;
+    const bb=w.bbox,h=bb.y1-bb.y0;
+    if(out.some(l=>l.ws.some(x=>/\d/.test(x.text)&&ov(x.bbox.x0,x.bbox.x1,bb.x0,bb.x1)>0&&ov(x.bbox.y0,x.bbox.y1,bb.y0,bb.y1)>h*.4)))continue; // already read
+    const near=out.filter(l=>!l.head&&Math.abs(l.edge-bb.x0)<30&&Math.abs(l.y0-bb.y0)<h*4);
+    if(!near.length)continue; // not in a chat bubble
+    const same=out.find(l=>!l.head&&ov(l.y0,l.y1,bb.y0,bb.y1)>h*.5);
+    if(same){if(!same.ws.some(x=>/\d/.test(x.text)))same.ws.unshift({text:t,bbox:bb})}
+    else out.push({y0:bb.y0,y1:bb.y1,ws:[{text:t,bbox:bb}],edge:bb.x0});
+  }
+  return out.sort((a,b)=>a.y0-b.y0).map(l=>l.ws.map(w=>w.text).join(' ')).join('\n');
+}
+/* text read from a chat screenshot: split it at chat names like "[ONE]3ssam5", skip plan messages (Send:/Receives/→),
+   and read each player's numbers. Falls back to the roster reader when there are no chat names. */
+function parseShotText(text){
+  const lines=String(text).replace(/[‎‏‪-‮]/g,'').split(/\n/).map(l=>l.trim()).filter(Boolean);
+  const HEAD=/\[[A-Za-z0-9]{2,5}\]\s*([A-Za-z0-9_؀-ۿ][^\s\[\]|]{1,24})/;
+  const blocks=[];let cur=null;
+  for(const l of lines){
+    const h=l.match(HEAD);
+    if(h){cur={name:h[1].replace(/[^\w؀-ۿ]+$/,''),lines:[]};blocks.push(cur);continue}
+    if(cur)cur.lines.push(l);
+  }
+  const PLAN=/send\s*:|receiv|total\s*(?:received|sent)|home\s*:|→|->|—\s*\d/i;
+  if(!blocks.length){
+    if(lines.filter(l=>PLAN.test(l)).length>=2)return[]; // a screenshot of a finished plan, not of players' numbers
+    return parseBlocks(lines.join('\n')).filter(p=>/[a-z\u0600-\u06ff]{2}/i.test(p.name)&&['inf','cav','cap'].some(f=>p.out[f]!=null))
+      .map(p=>({name:p.name,text:'',out:p.out,buffs:p.buffs,role:p.role}));
+  }
+  const found=[];
+  for(const b of blocks){
+    if(b.lines.some(l=>PLAN.test(l)))continue;
+    const keep=b.lines.map(l=>l.replace(/@\S+/g,' ').replace(/[|“”"'`~¥©®]/g,' ')).filter(l=>/\d/.test(l)&&(kw(l.replace(/[\d.,:\s]+/g,' '))||/\d{3}|\d\s*k\b/i.test(l)||/^\W*\d{1,2}\W*(?:marches?|مسير)/i.test(l)));
+    const bf={};for(const l of b.lines){const x=parseBuffLine(l);if(x)Object.assign(bf,x)}
+    const {out}=parseChat(keep.join('\n'));
+    // a bare number with no word next to it: use the usual order (marches, march size, infantry, cavalry)
+    const ORD=['marches','cap','inf','cav'];
+    if(keep.length===4)keep.forEach((l,i)=>{const m=l.match(/^[^\p{L}\d]*(\d[\d,. ]*[km]?)[^\p{L}\d]*$/iu);const f=ORD[i];if(!m||!f||out[f]!=null)return;
+      const v=parseNum(m[1].trim(),f!=='marches');if(isNum(v)&&(f==='marches'?v>=1&&v<=20:v>=1000))out[f]=v});
+    if(!Object.keys(out).length)continue;
+    const prev=found.find(f=>f.name.toLowerCase()===b.name.toLowerCase());
+    if(prev){Object.assign(prev.out,out);prev.text+='\n'+keep.join('\n')}else found.push({name:b.name,text:keep.join('\n'),out,buffs:bf,role:''});
+  }
+  return found;
 }
 /* ---------------- solver ---------------- */
 function solve(g){
@@ -698,8 +762,8 @@ function memberCard(g,m){
   <div class="mfoot"><span class="calc">${calcLine(g,m)}</span><label class="chk"><input type="checkbox" data-f="excluded"${m.excluded?' checked':''}> Exclude</label></div></div>`;
 }
 function membersView(g){
-  return`<div class="row" style="margin-bottom:12px"><button class="pri" data-a="togglechat">Paste chat message</button>${imgLimits?'<button data-a="toggleshot">Read screenshots</button>':''}<button data-a="addm">Add player</button><button data-a="togglepaste">Paste a list</button></div>
-  ${imgLimits?shotBox():''}
+  return`<div class="row" style="margin-bottom:12px"><button class="pri" data-a="togglechat">Paste chat message</button><button data-a="toggleshot">Read screenshots</button><button data-a="addm">Add player</button><button data-a="togglepaste">Paste a list</button></div>
+  ${shotBox()}
   <div id="chat" class="box" hidden><h3>Paste a chat message</h3><p class="hint">In game chat, long-press a player's reply, copy it, and paste it here. Messages like “6 marches, 521,608 inf, 523,463 cav, 147 710 march cap, 965k reinforcement cap” are read as written, including Arabic labels and shorthand like 497 for 497,000.</p>
   <label>Player name<input id="chatName" list="names" placeholder="Who sent it" autocomplete="off"></label>
   <datalist id="names">${g.members.filter(m=>m.name.trim()).map(m=>`<option value="${esc(m.name)}">`).join('')}</datalist>
@@ -721,8 +785,8 @@ function shotBox(){
     <div class="nums">${['inf','cav','cap','marches','rcap'].map(f=>`<label${f==='rcap'?' class="rc"':''}>${LAB[f]}<input data-sf="${f}" inputmode="decimal" value="${it[f]==null?'':f==='marches'?it[f]:fmt(it[f])}"${it[f]==null&&f!=='rcap'&&f!=='marches'?' class="bad"':''}></label>`).join('')}</div>
     <div class="calc">Read as: “${esc(it.text.replace(/\n+/g,' / '))}”</div></div>`).join('');
   return`<div id="shot" class="box"${open}><h3>Read screenshots</h3>
-  <p class="hint">Add screenshots of the chat where players posted their numbers. The planner fills in what it reads; <b>check every number against the screenshot</b> and fix any mistakes before saving. Copy and paste is more exact when you can use it.</p>
-  <label>Screenshots<input type="file" id="shotF" accept="${esc((imgLimits.mediaTypes||['image/png','image/jpeg']).join(','))}" multiple></label>
+  <p class="hint">Add screenshots of the chat where players posted their numbers. The planner fills in what it reads; <b>check every number against the screenshot</b> and fix any mistakes before saving. Copy and paste is more exact when you can use it.${sampleFn&&imgLimits?'':' The reader runs on your phone; the first time it downloads about 10 MB.'}</p>
+  <label>Screenshots<input type="file" id="shotF" accept="${esc(imgLimits?(imgLimits.mediaTypes||['image/png','image/jpeg']).join(','):'image/*')}" multiple></label>
   <div class="row" style="margin-top:8px"><button class="pri" data-a="readshot"${shot.busy?' disabled':''}>Read screenshots</button>${shot.busy?'<button data-a="stopshot">Stop</button>':''}<span class="hint" id="shotS" aria-live="polite">${esc(shot.status)}</span></div>
   ${items?`<div class="mlist" style="margin-top:12px">${items}</div><div class="row" style="margin-top:10px"><button class="pri" data-a="saveshot">Save checked players</button><button data-a="clearshot">Discard</button></div>`:''}</div>`;
 }
@@ -735,7 +799,76 @@ For each message give:
 - "text": the message exactly as written, one line per line, keeping every digit, space, comma, dot and label. Do not convert, round or calculate anything. Drop @mentions.
 
 Reply with only JSON: {"players":[{"name":"...","text":"..."}]}. If one player posted more than once, include each message in screenshot order. If none, reply {"players":[]}.`;
+/* reading screenshots on the device (no account needed): Tesseract, English + Arabic */
+const OCR_JS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+let ocr=null;
+function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('load'));document.head.appendChild(e)})}
+async function ocrWorkers(){
+  if(ocr)return ocr;
+  if(!window.Tesseract)await loadScript(OCR_JS);
+  const T=window.Tesseract;
+  const main=await T.createWorker(['eng','ara'],1);
+  const digits=await T.createWorker('eng',1);
+  await digits.setParameters({tessedit_char_whitelist:'0123456789,. kKmM',tessedit_pageseg_mode:'7'});
+  return ocr={main,digits};
+}
+async function shotCanvas(file,crop){
+  const bmp=await createImageBitmap(file);
+  const l=crop?Math.round(bmp.width*.17):0,r=crop?Math.round(bmp.width*.84):bmp.width;
+  const c=document.createElement('canvas');c.width=r-l;c.height=bmp.height;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,l,0,r-l,bmp.height,0,0,r-l,bmp.height);bmp.close&&bmp.close();
+  // game chat: keep only the dark text (black on white), which hides the golden decorations behind the bubbles
+  const im=x.getImageData(0,0,c.width,c.height),d=im.data;
+  for(let i=0;i<d.length;i+=4){const v=.299*d[i]+.587*d[i+1]+.114*d[i+2];const o=crop?(v<160?0:255):v;d[i]=d[i+1]=d[i+2]=o}
+  x.putImageData(im,0,0);
+  return c;
+}
+async function ocrOne(file){
+  const {main,digits}=await ocrWorkers();
+  for(const crop of [true,false]){
+    const c=await shotCanvas(file,crop);
+    const {data}=await main.recognize(c,{},{blocks:true});
+    for(const b of data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines){
+      if(!/[\u0600-\u06ff]/.test(l.text))continue; // numbers next to Arabic words: read again, digits only
+      for(const w of l.words){if(!/^\d/.test(w.text))continue;
+        const bb=w.bbox,h=bb.y1-bb.y0;
+        const r=await digits.recognize(c,{rectangle:{left:Math.max(0,bb.x0-h),top:Math.max(0,bb.y0-6),width:bb.x1-bb.x0+2*h,height:h+12}});
+        const t=r.data.text.replace(/\s+/g,'').replace(/[.,]+$/,'');
+        if(/^\d[\d,.]*[kKmM]?$/.test(t)&&t.length>=w.text.replace(/[.,]+$/,'').length)w.text=t}
+    }
+    let extra=[];
+    if(crop){await digits.setParameters({tessedit_pageseg_mode:'11'});
+      const r=await digits.recognize(c,{},{blocks:true});await digits.setParameters({tessedit_pageseg_mode:'7'});
+      for(const b of r.data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines)extra.push(...l.words)}
+    const txt=shotLines(data.blocks,c.width,extra);
+    if(crop&&!/\[[A-Za-z0-9]{2,5}\]/.test(txt))continue; // not a game chat screenshot: read the whole picture
+    return parseShotText(txt);
+  }
+  return[];
+}
+async function ocrShots(files){
+  const list=[...files];let stopped=false;
+  shot.busy=true;shot.ctl={abort(){stopped=true;if(ocr){ocr.main.terminate();ocr.digits.terminate();ocr=null}}};
+  const found=[];
+  try{
+    shot.status=ocr?'':'Getting the screenshot reader ready (first time only)…';render();
+    for(let i=0;i<list.length&&!stopped;i++){
+      shot.status=`Reading screenshot ${i+1} of ${list.length}…`;const st=$('#shotS');if(st)st.textContent=shot.status;
+      for(const p of await ocrOne(list[i])){
+        const prev=found.find(f=>f.name.toLowerCase()===p.name.toLowerCase());
+        if(prev)Object.assign(prev,p.out);else found.push({name:p.name,text:p.text||Object.entries(p.out).map(([k,v])=>LAB[k]+' '+fmt(v)).join('\n'),on:true,inf:null,cav:null,cap:null,marches:null,rcap:null,...p.out});
+      }
+    }
+    shot.items=shot.items.concat(found);
+    shot.status=stopped?'Stopped.':found.length?`Found ${found.length} player${found.length>1?'s':''}. Check every number against the screenshot, then save.`:'No player numbers found in those screenshots. Try a sharper screenshot, or paste the chat text instead.';
+  }catch(e){
+    shot.status=stopped?'Stopped.':e&&e.message==='load'?'Couldn’t download the screenshot reader. Check your internet connection and try again.':'Couldn’t read the screenshots. Try again, or paste the chat text instead.';
+    if(ocr&&!stopped){try{ocr.main.terminate();ocr.digits.terminate()}catch{}ocr=null}
+  }
+  shot.busy=false;shot.ctl=null;render();
+}
 async function readShots(files){
+  if(!(sampleFn&&imgLimits))return ocrShots(files);
   const max=imgLimits.maxCount||5;const list=[...files];
   shot.busy=true;shot.ctl=new AbortController();shot.status=`Reading ${list.length} screenshot${list.length>1?'s':''}… this can take up to a minute.`;render();
   const found=[];
