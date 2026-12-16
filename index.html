@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 13</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 14</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -335,6 +335,31 @@ function parseShotText(text){
     else found.push({name:b.name,text:keep.join('\n'),out,buffs:bf,role:'',notes});
   }
   return found;
+}
+/* the screenshot is read several times (at different black-and-white levels); keep a player found in most reads,
+   and each number only when most reads agree. A one-off misread is outvoted instead of trusted. */
+function voteShots(runs){
+  runs=runs.filter(Array.isArray);if(runs.length<2)return runs[0]||[];
+  const need=Math.floor(runs.length/2)+1;
+  const ed=(a,b)=>{const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;
+    for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]};
+  const same=(a,b)=>{a=a.toLowerCase();b=b.toLowerCase();if(a===b)return true;const n=Math.min(a.length,b.length);
+    return n>=4&&((a.startsWith(b)||b.startsWith(a))&&Math.abs(a.length-b.length)<=2||ed(a,b)<=(n>=8?2:1))};
+  const groups=[];
+  runs.forEach((run,i)=>{for(const p of run){let g=groups.find(g=>!g.items.some(x=>x.i===i)&&g.items.some(x=>same(x.p.name,p.name)));
+    if(!g){g={items:[],first:groups.length};groups.push(g)}g.items.push({i,p})}});
+  const res=[];
+  for(const g of groups){
+    if(g.items.length<need)continue;
+    const cnt=(vals)=>{const m=new Map();for(const v of vals)if(v!=null)m.set(v,(m.get(v)||0)+1);return[...m].sort((a,b)=>b[1]-a[1]||String(b[0]).length-String(a[0]).length)};
+    const name=cnt(g.items.map(x=>x.p.name))[0][0];
+    const out={};for(const f of NUMF){const c=cnt(g.items.map(x=>x.p.out[f]));if(c.length&&c[0][1]>=need)out[f]=c[0][0]}
+    const notes=[];for(const [n] of cnt(g.items.flatMap(x=>x.p.notes||[])))if(!notes.some(o=>o.replace(/\s*\(.*?\)/,'')===n.replace(/\s*\(.*?\)/,'')))notes.push(n);
+    const buffs=Object.assign({},...g.items.map(x=>x.p.buffs||{}));
+    if(!Object.keys(out).length&&!notes.length)continue;
+    res.push({name,text:g.items[0].p.text,out,buffs,role:'',notes});
+  }
+  return res;
 }
 /* ---------------- solver ---------------- */
 function solve(g){
@@ -827,44 +852,50 @@ async function ocrWorkers(){
   await digits.setParameters({tessedit_char_whitelist:'0123456789,. kKmM',tessedit_pageseg_mode:'7'});
   return ocr={main,digits};
 }
-async function shotCanvas(file,crop){
+async function shotCanvas(file,crop,level=160){
   const bmp=await createImageBitmap(file,{colorSpaceConversion:'none',premultiplyAlpha:'none'});
   const l=crop?Math.round(bmp.width*.17):0,r=crop?Math.round(bmp.width*.84):bmp.width;
   const c=document.createElement('canvas');c.width=r-l;c.height=bmp.height;
   const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,l,0,r-l,bmp.height,0,0,r-l,bmp.height);bmp.close&&bmp.close();
-  // game chat: keep only the dark text (black on white), which hides the golden decorations behind the bubbles
+  // game chat: keep only the dark text (black on white), which hides the golden decorations behind the bubbles.
+  // Gray the same way as the Discord bot (Rec.709 in linear light), so both read the same.
   const im=x.getImageData(0,0,c.width,c.height),d=im.data;
-  // gray the same way as the Discord bot (Rec.709 in linear light), so both read the same
-  const L=new Float32Array(256);for(let v=0;v<256;v++){const x=v/255;L[v]=x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)}
-  const T=L[160],enc=y=>Math.round(255*(y<=.0031308?12.92*y:1.055*Math.pow(y,1/2.4)-.055));
+  const L=new Float32Array(256);for(let v=0;v<256;v++){const y=v/255;L[v]=y<=.04045?y/12.92:Math.pow((y+.055)/1.055,2.4)}
+  const T=L[level],enc=y=>Math.round(255*(y<=.0031308?12.92*y:1.055*Math.pow(y,1/2.4)-.055));
   for(let i=0;i<d.length;i+=4){const y=.2126*L[d[i]]+.7152*L[d[i+1]]+.0722*L[d[i+2]];const o=crop?(y<T?0:255):enc(y);d[i]=d[i+1]=d[i+2]=o}
   x.putImageData(im,0,0);
   return c;
 }
-async function ocrOne(file){
+async function ocrPass(c,crop){
   const {main,digits}=await ocrWorkers();
-  for(const crop of [true,false]){
-    const c=await shotCanvas(file,crop);
-    const {data}=await main.recognize(c,{},{blocks:true});
-    for(const b of data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines){
-      const ar=/[\u0600-\u06ff]/.test(l.text);
-      for(const w of l.words){if(!/^\d/.test(w.text))continue;
-        const bb=w.bbox,h=bb.y1-bb.y0,n=w.text.replace(/[.,]+$/,'').length;
-        // numbers next to Arabic words, or too short for their space ("984860" read as "0"): read again, digits only
-        if(!ar&&n>=(bb.x1-bb.x0)/(h*.55)*.6)continue;
-        const r=await digits.recognize(c,{rectangle:{left:Math.max(0,bb.x0-h),top:Math.max(0,bb.y0-6),width:bb.x1-bb.x0+2*h,height:h+12}});
-        const t=r.data.text.replace(/\s+/g,'').replace(/[.,]+$/,'');
-        if(/^\d[\d,.]*[kKmM]?$/.test(t)&&(ar?t.length>=n:t.length>n))w.text=t}
-    }
-    let extra=[];
-    if(crop){await digits.setParameters({tessedit_pageseg_mode:'11'});
-      const r=await digits.recognize(c,{},{blocks:true});await digits.setParameters({tessedit_pageseg_mode:'7'});
-      for(const b of r.data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines)extra.push(...l.words)}
-    const txt=shotLines(data.blocks,c.width,extra);
-    if(crop&&!/\[[A-Za-z0-9]{2,5}\]/.test(txt))continue; // not a game chat screenshot: read the whole picture
-    return parseShotText(txt);
+  const {data}=await main.recognize(c,{},{blocks:true});
+  for(const b of data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines){
+    const ar=/[؀-ۿ]/.test(l.text);
+    for(const w of l.words){if(!/^\d/.test(w.text))continue;
+      const bb=w.bbox,h=bb.y1-bb.y0,n=w.text.replace(/[.,]+$/,'').length;
+      // numbers next to Arabic words, or too short for their space ("984860" read as "0"): read again, digits only
+      if(!ar&&n>=(bb.x1-bb.x0)/(h*.55)*.6)continue;
+      const r=await digits.recognize(c,{rectangle:{left:Math.max(0,bb.x0-h),top:Math.max(0,bb.y0-6),width:bb.x1-bb.x0+2*h,height:h+12}});
+      const t=r.data.text.replace(/\s+/g,'').replace(/[.,]+$/,'');
+      if(/^\d[\d,.]*[kKmM]?$/.test(t)&&(ar?t.length>=n:t.length>n))w.text=t}
   }
-  return[];
+  let extra=[];
+  if(crop){await digits.setParameters({tessedit_pageseg_mode:'11'});
+    const r=await digits.recognize(c,{},{blocks:true});await digits.setParameters({tessedit_pageseg_mode:'7'});
+    for(const b of r.data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines)extra.push(...l.words)}
+  return shotLines(data.blocks,c.width,extra);
+}
+const SHOT_LEVELS=[160,150,170];
+async function ocrOne(file,tick){
+  const runs=[];
+  for(const lv of SHOT_LEVELS){
+    tick&&tick(runs.length+1);
+    const txt=await ocrPass(await shotCanvas(file,true,lv),true);
+    if(!runs.length&&!/\[[A-Za-z0-9]{2,5}\]/.test(txt))break; // not a game chat screenshot: read the whole picture once
+    runs.push(parseShotText(txt));
+  }
+  if(runs.length)return voteShots(runs);
+  return parseShotText(await ocrPass(await shotCanvas(file,false),false));
 }
 async function ocrShots(files){
   const list=[...files];let stopped=false;
@@ -873,8 +904,8 @@ async function ocrShots(files){
   try{
     shot.status=ocr?'':'Getting the screenshot reader ready (first time only)…';render();
     for(let i=0;i<list.length&&!stopped;i++){
-      shot.status=`Reading screenshot ${i+1} of ${list.length}…`;const st=$('#shotS');if(st)st.textContent=shot.status;
-      for(const p of await ocrOne(list[i])){
+      const tick=k=>{shot.status=`Reading screenshot ${i+1} of ${list.length} (check ${k} of 3)…`;const st=$('#shotS');if(st)st.textContent=shot.status};
+      for(const p of await ocrOne(list[i],tick)){
         const prev=found.find(f=>f.name.toLowerCase()===p.name.toLowerCase());
         const text=(p.text||Object.entries(p.out).map(([k,v])=>LAB[k]+' '+fmt(v)).join('\n'))+((p.notes||[]).length?'\n⚠️ '+p.notes.join('\n⚠️ '):'');
         if(prev){for(const k in p.out)if(prev[k]==null)prev[k]=p.out[k];prev.text+='\n'+text}else found.push({name:p.name,text,on:true,inf:null,cav:null,cap:null,marches:null,rcap:null,...p.out});
