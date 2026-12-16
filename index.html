@@ -17,8 +17,9 @@ button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--
 button.pri{background:var(--red);border-color:var(--red);color:#fff}
 button.ghost{border-color:transparent;background:transparent}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--inf);outline-offset:2px}
-input,select,textarea{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 10px;width:100%}
+input,select,textarea{color:var(--ink);font-weight:600;-webkit-text-fill-color:var(--ink);font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 10px;width:100%}
 textarea{min-height:120px;resize:vertical}
+::placeholder{color:var(--mute);-webkit-text-fill-color:var(--mute);opacity:.6;font-style:italic;font-weight:400}
 input.bad{border-color:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 30%,transparent)}
 label{font-size:13px;color:var(--mute);font-weight:600;display:grid;gap:4px}
 header{background:var(--band);color:#fff}
@@ -478,7 +479,7 @@ let db=null,mode='connecting',groups={},loaded=false,readOnly=false,curTab='memb
 const dirty=new Set();let saveTimer=null,busy=false,again=false;
 const LS='vk21-groups-v1';
 function clean(id,v){
-  const g={id,name:String(v.name||'Untitled group'),leader:String(v.leader||''),updated:+v.updated||0,
+  const g={id,name:String(v.name||''),leader:String(v.leader||''),updated:+v.updated||0,
     rules:{...DEF},members:[],fixed:[],exclusive:[],externals:String(v.externals||''),notes:String(v.notes||'')};
   for(const k in DEF)if(isNum(v.rules?.[k]))g.rules[k]=v.rules[k];
   for(const m of Array.isArray(v.members)?v.members:[]){if(!m||typeof m!=='object')continue;
@@ -563,12 +564,12 @@ function homeView(){
   <div id="imp" class="box" hidden><h3>Load group data</h3><p class="hint">Paste group data copied from this planner (it starts with VK21:).</p><textarea id="impT" placeholder="VK21:…"></textarea><div class="row" style="margin-top:8px"><button class="pri" data-a="doimp">Load group</button><span class="hint" id="impMsg"></span></div></div>
   <p class="hint">Each leader keeps one group. Open yours, enter your members' numbers, then build the plan.</p>
   ${list.length?`<div class="grid">${list.map(g=>{const n=g.members.filter(m=>m.name.trim()).length,d=g.members.filter(m=>m.name.trim()&&hasData(m)).length;
-  return`<button class="gcard" data-a="open" data-id="${esc(g.id)}"><b>${esc(g.name)}</b><span>${g.leader?'Leader: '+esc(g.leader)+' · ':''}${n} member${n===1?'':'s'} · ${d} with troop data</span><span>Updated ${ago(g.updated)}</span></button>`}).join('')}</div>`
+  return`<button class="gcard" data-a="open" data-id="${esc(g.id)}"><b>${esc(g.name||'Untitled group')}</b><span>${g.leader?'Leader: '+esc(g.leader)+' · ':''}${n} member${n===1?'':'s'} · ${d} with troop data</span><span>Updated ${ago(g.updated)}</span></button>`}).join('')}</div>`
   :`<div class="empty"><p>No groups yet.</p><p>Tap <b>New group</b> to start yours, or <b>Add sample group</b> to try the planner with sample numbers.</p></div>`}`;
 }
 function groupView(g){
   const n=g.members.length;
-  return`<div class="gbar"><button data-a="home">← All groups</button><label>Group name<input data-g="name" value="${esc(g.name)}"></label><label>Leader<input data-g="leader" value="${esc(g.leader)}" placeholder="Your name"></label></div>
+  return`<div class="gbar"><button data-a="home">← All groups</button><label>Group name<input data-g="name" value="${esc(g.name)}" placeholder="e.g. Birds Viking"></label><label>Leader<input data-g="leader" value="${esc(g.leader)}" placeholder="Your name"></label></div>
   <div class="tabs" role="tablist">${[['members',`Members (${n})`],['rules','Rules'],['plan','Plan']].map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${curTab===k}">${l}</button>`).join('')}</div>
   <div id="pane">${curTab==='members'?membersView(g):curTab==='rules'?rulesView(g):planView(g)}</div>`;
 }
@@ -585,10 +586,10 @@ function memberCard(g,m){
   return`<div class="mcard${m.excluded?' ex':''}" data-id="${esc(m.id)}">
   <div class="mtop"><input data-f="name" value="${esc(m.name)}" placeholder="Player name" aria-label="Player name"><select data-f="role" aria-label="Role"><option value=""${m.role===''?' selected':''}>Normal</option><option value="strong"${m.role==='strong'?' selected':''}>Stronger</option><option value="weak"${m.role==='weak'?' selected':''}>Weaker city</option></select><button class="ghost" data-a="delm" aria-label="Remove ${esc(m.name)}">×</button></div>
   <div class="nums">
-  <label>Infantry<input data-f="inf" inputmode="decimal" value="${numVal(m.inf)}" placeholder="0"></label>
-  <label>Cavalry<input data-f="cav" inputmode="decimal" value="${numVal(m.cav)}" placeholder="0"></label>
+  <label>Infantry<input data-f="inf" inputmode="decimal" value="${numVal(m.inf)}"></label>
+  <label>Cavalry<input data-f="cav" inputmode="decimal" value="${numVal(m.cav)}"></label>
   <label>March size<input data-f="cap" inputmode="decimal" value="${numVal(m.cap)}" placeholder="e.g. 250,000"></label>
-  <label>Marches<input data-f="marches" inputmode="numeric" value="${m.marches==null?'':m.marches}" placeholder="${g.rules.maxMarches}"></label>
+  <label>Marches <small>(blank = ${g.rules.maxMarches})</small><input data-f="marches" inputmode="numeric" value="${m.marches==null?'':m.marches}"></label>
   <label class="rc">Reinforcement cap <small>(optional: most troops their city can take in)</small><input data-f="rcap" inputmode="decimal" value="${numVal(m.rcap)}" placeholder="e.g. 965,000"></label>
   </div>
   <div class="mfoot"><span class="calc">${calcLine(g,m)}</span><label class="chk"><input type="checkbox" data-f="excluded"${m.excluded?' checked':''}> Exclude</label></div></div>`;
@@ -608,7 +609,7 @@ function membersView(g){
   ${g.members.length?`<div class="mlist">${g.members.map(m=>memberCard(g,m)).join('')}</div>`:`<div class="empty">No players yet. Tap <b>Add player</b> or <b>Paste a list</b>.</div>`}
   ${g.members.length?`<div class="row" style="margin-top:12px"><button data-a="addm">Add player</button><button class="pri" data-tab="plan">Build plan →</button></div>`:''}
   <details style="margin-top:24px"><summary>Back up or move this group</summary><p class="hint">Copies everything in this group as one block of text. Keep it somewhere safe, or send it to another leader, who can paste it into <b>Load group data</b> on the Groups page.</p><button data-a="copyg">Copy group data</button></details>
-  <details><summary>Delete this group</summary><button data-a="delg" style="border-color:var(--bad);color:var(--bad)">Delete “${esc(g.name)}”</button></details>`;
+  <details><summary>Delete this group</summary><button data-a="delg" style="border-color:var(--bad);color:var(--bad)">Delete “${esc(g.name||'Untitled group')}”</button></details>`;
 }
 function shotBox(){
   const open=shot.open?'':' hidden';
@@ -797,7 +798,7 @@ view.addEventListener('click',e=>{
   }
   if(t.dataset.tab){curTab=t.dataset.tab;render();window.scrollTo({top:0});return}
   const a=t.dataset.a;
-  if(a==='newg')newGroup('New group',[blank()]);
+  if(a==='newg'){newGroup('',[blank()]);setTimeout(()=>$('[data-g=name]')?.focus(),50)}
   else if(a==='sample')sample();
   else if(a==='open'){location.hash='g-'+t.dataset.id;curTab='members'}
   else if(a==='home')location.hash='';
@@ -844,7 +845,7 @@ view.addEventListener('click',e=>{
   else if(a==='dopaste'){const r=parsePaste(g,$('#pasteT').value);g.members=g.members.filter(m=>m.name.trim()||hasData(m)||g.members.length===1);touch();render();toast(`Added ${r.added}, updated ${r.updated}${r.bad.length?`. Check: ${r.bad.join('; ')}`:''}.`)}
   else if(a==='addfx'){g.fixed.push({id:uid(),from:'',to:'',type:'any'});touch();render()}
   else if(a==='delfx'){g.fixed.splice(+t.closest('.fx').dataset.i,1);touch();render()}
-  else if(a==='delg')ask('Delete this group?',`“${g.name}” and all its players will be removed for everyone.`,()=>removeGroup(g.id));
+  else if(a==='delg')ask('Delete this group?',`“${g.name||'Untitled group'}” and all its players will be removed for everyone.`,()=>removeGroup(g.id));
   else if(a==='rebuild'){render();toast('Plan rebuilt from the latest numbers.')}
 });
 const LAB={inf:'Infantry',cav:'Cavalry',cap:'March size',marches:'Marches',rcap:'Reinforcement cap'};
@@ -874,6 +875,11 @@ view.addEventListener('change',e=>{
   if(el.dataset.sf==='on'){const it=shot.items[+el.closest('[data-k]').dataset.k];if(it)it.on=el.checked;return}
   if(el.dataset.ex){const id=el.dataset.ex;g.exclusive=g.exclusive.filter(x=>x!==id);if(el.checked)g.exclusive.push(id);touch()}
 });
+let selEl=null;
+const selAll=el=>{try{el.setSelectionRange(0,el.value.length)}catch{try{el.select()}catch{}}};
+view.addEventListener('focusin',e=>{const el=e.target;if(el.tagName==='INPUT'&&el.type!=='checkbox'&&el.type!=='file'&&el.value){selEl=el;selAll(el);setTimeout(()=>selAll(el),0);setTimeout(()=>{if(selEl===el)selEl=null},400)}});
+view.addEventListener('mouseup',e=>{if(selEl&&e.target===selEl){e.preventDefault();selAll(selEl);selEl=null}});
+view.addEventListener('touchend',e=>{if(selEl&&e.target===selEl){const el=selEl;setTimeout(()=>selAll(el),0);selEl=null}});
 view.addEventListener('focusout',e=>{
   const el=e.target;
   if(el.matches('.mcard [data-f]')&&TROOPF.includes(el.dataset.f)&&!el.classList.contains('bad')){const v=parseNum(el.value,true);if(isNum(v))el.value=fmt(v)}
