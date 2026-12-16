@@ -87,7 +87,7 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 .rec td:nth-child(2){width:40%}
 .issues{padding-left:18px}.issues li{margin:4px 0}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--char);color:#fff;padding:8px 8px 8px 16px;border-radius:12px;display:flex;gap:10px;align-items:center;z-index:20;max-width:calc(100% - 24px)}
-#toast[hidden]{display:none}
+#toast[hidden],#upd[hidden]{display:none!important}
 #toast button{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:30;padding:16px}
 #modal[hidden]{display:none}
@@ -98,7 +98,8 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small style="opacity:.75;font-size:12px">Version 16 Dec · 3</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 4</small></div></div></header>
+<div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
 <div id="modal" hidden><div class="box"><h3 id="mT">Are you sure?</h3><p id="mP"></p><div class="row"><button class="pri" id="mYes">Delete</button><button id="mNo">Cancel</button></div></div></div>
@@ -892,7 +893,18 @@ view.addEventListener('focusout',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)$('#modal').hidden=true});
 addEventListener('hashchange',()=>{render();window.scrollTo({top:0})});
-window.__solve=solve;window.__parseChat=parseChat;window.__parseBlocks=parseBlocks;
+window.__solve=solve;const checkUpdate=async()=>{
+  if(!/^https?:$/.test(location.protocol)||window.claude)return;
+  try{
+    const res=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});if(!res.ok)return;
+    const m=(await res.text()).match(/id="ver"[^>]*>([^<]+)</);
+    if(m&&m[1].trim()!==$('#ver').textContent.trim()){$('#upd').hidden=false}
+  }catch{}
+};
+$('#updB').onclick=async()=>{flush();setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),300)};
+checkUpdate();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+window.__parseChat=parseChat;window.__parseBlocks=parseBlocks;
 boot();bootSample();
 }
 </script>
