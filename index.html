@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 8</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 9</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -113,6 +113,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 <script>
 {
 const $=(s,r=document)=>r.querySelector(s);
+/*CORE-BEGIN*/
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Math.round(n||0).toLocaleString('en-US');
 const kf=n=>{n=Math.round(n||0);if(Math.abs(n)>=1e6)return(n/1e6).toFixed(2).replace(/\.?0+$/,'')+'m';if(Math.abs(n)>=1e3)return String(Math.round(n/100)/10).replace(/\.0$/,'')+'k';return String(n)};
@@ -188,6 +189,34 @@ function parseChat(text){
 }
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
+/* buff lines in a roster: "Boost II", "boost 20%", "Marshal", "Roar 6", "pet lv 6", "roar 9000" */
+function parseBuffLine(line){
+  const t=line.toLowerCase();const out={};
+  if(/boost|deploy/.test(t)&&!/\d{3}/.test(t.replace(/[ ,.]/g,''))){
+    if(/\bii\b|\b2\b|20\s*%/.test(t))out.deploy='d2';else if(/\bi\b|\b1\b|10\s*%/.test(t))out.deploy='d1';
+  }
+  if(/marshal|مارشال/.test(t))out.marshal='m';
+  if(/roar|bison|\bpet\b/.test(t)){
+    const n=(t.match(/\d[\d,. ]*/)||[''])[0].replace(/[,. ]/g,'');const v=+n;
+    if(v>=1&&v<=10)out.roar='r'+v;else if(v>=1500&&v<=15000&&v%1500===0)out.roar='r'+v/1500;
+  }
+  return Object.keys(out).length?out:null;
+}
+function parseBlocks(text){
+  const players=[];let cur=null;
+  for(const raw of String(text).replace(/@\S+/g,' ').split(/\n/)){
+    const line=raw.trim().replace(/^[-•*\d]+[.)]\s+(?=\D)/,'');
+    if(!line)continue;
+    const bf=cur&&parseBuffLine(line);
+    if(bf){Object.assign(cur.buffs,bf);continue}
+    const hasNum=/\d/.test(line),k=kw(line.replace(/[\d.,:\s]+/g,' '));
+    const dataNum=/^[\d\s.,:()km]+$/i.test(line)||/\d{3}|\d\s*[km]\b/i.test(line);
+    const nameLine=!k&&!dataNum;
+    if(nameLine){cur={name:line.replace(/^\s*\[[^\]]*\]\s*/,'').replace(/[:\-–—]+$/,'').trim(),lines:[],buffs:{}};players.push(cur);continue}
+    if(cur&&hasNum)cur.lines.push(line);
+  }
+  return players.filter(p=>p.name).map(p=>({name:p.name,buffs:p.buffs,...parseChat(p.lines.join('\n'))}));
+}
 /* ---------------- solver ---------------- */
 function solve(g){
   const R={...DEF,...(g.rules||{})};
@@ -499,6 +528,7 @@ function finish(g,R,X){
     status:errs?'bad':warns?'warn':'ok',errs,warns};
 }
 
+/*CORE-END*/
 /* ---------------- data + sync ---------------- */
 let sampleFn=null,imgLimits=null,shot={items:[],status:'',busy:false,ctl:null};
 let db=null,mode='connecting',groups={},loaded=false,readOnly=false,curTab='members',pendingRender=false,lastRemoved=null,toastTimer=null;
@@ -636,7 +666,7 @@ function membersView(g){
   <label style="margin-top:8px">Message<textarea id="chatT" placeholder="6 marches&#10;521,608 inf&#10;523,463 cav&#10;965k reinforcement cap&#10;147 710 march cap"></textarea></label>
   <div id="chatPrev" class="hint" aria-live="polite"></div>
   <div class="row" style="margin-top:8px"><button class="pri" data-a="dochat">Save player</button><span class="hint">Saving a name that's already in the group updates their numbers.</span></div></div>
-  <div id="paste" class="box" hidden><h3>Paste a list</h3><p class="hint">Paste a whole roster file. Either a block per player (name on its own line, then lines like “Marches 6”, “March size 166,210”, “Inf 833,577”, “Cav 415k”), or one player per line: <b>name, infantry, cavalry, march size, marches, reinforcement cap</b>. Leave the numbers off for members who only receive. A name that's already in the group gets their numbers updated.</p>
+  <div id="paste" class="box" hidden><h3>Paste a list</h3><p class="hint">Paste a whole roster file. Either a block per player (name on its own line, then lines like “Marches 6”, “March size 166,210”, “Inf 833,577”, “Cav 415k”, and optional buff lines like “Boost II”, “Marshal”, “Roar 6”), or one player per line: <b>name, infantry, cavalry, march size, marches, reinforcement cap</b>. Leave the numbers off for members who only receive. A name that's already in the group gets their numbers updated.</p>
   <textarea id="pasteT" placeholder="Ragnar, 900000, 700000, 250000, 6&#10;Astrid, 380k, 260k, 160k&#10;Helga"></textarea><div class="row" style="margin-top:8px"><button class="pri" data-a="dopaste">Add to group</button><span class="hint" id="pasteMsg"></span></div></div>
   <p class="hint">Numbers can be typed as 1250000, 1,250,000, 1.25m, or in thousands like chat shorthand: 497 means 497,000. Leave a player's numbers blank if they only receive. Marches defaults to ${g.rules.maxMarches}. Archers aren't needed; they stay home.</p>
   ${g.members.length?`<div class="mlist">${g.members.map(m=>memberCard(g,m)).join('')}</div>`:`<div class="empty">No players yet. Tap <b>Add player</b> or <b>Paste a list</b>.</div>`}
@@ -782,19 +812,6 @@ function sample(){
   ms.push({...blank(),name:'Olaf'},{...blank(),name:'Helga'});
   newGroup('Sample group (sample numbers)',ms);
 }
-function parseBlocks(text){
-  const players=[];let cur=null;
-  for(const raw of String(text).replace(/@\S+/g,' ').split(/\n/)){
-    const line=raw.trim().replace(/^[-•*\d]+[.)]\s+(?=\D)/,'');
-    if(!line)continue;
-    const hasNum=/\d/.test(line),k=kw(line.replace(/[\d.,:\s]+/g,' '));
-    const dataNum=/^[\d\s.,:()km]+$/i.test(line)||/\d{3}|\d\s*[km]\b/i.test(line);
-    const nameLine=!k&&!dataNum;
-    if(nameLine){cur={name:line.replace(/^\s*\[[^\]]*\]\s*/,'').replace(/[:\-–—]+$/,'').trim(),lines:[]};players.push(cur);continue}
-    if(cur&&hasNum)cur.lines.push(line);
-  }
-  return players.filter(p=>p.name).map(p=>({name:p.name,...parseChat(p.lines.join('\n'))}));
-}
 function parsePaste(g,text){
   let added=0,updated=0,bad=[];
   const lines=String(text).split(/\n/).map(l=>l.trim()).filter(Boolean);
@@ -803,6 +820,7 @@ function parsePaste(g,text){
       let m=g.members.find(x=>x.name.trim().toLowerCase()===p.name.toLowerCase());
       if(!m){m={...blank(),name:p.name};g.members.push(m);added++}else updated++;
       Object.assign(m,p.out);if(Object.keys(p.out).length)m.at=Date.now();
+      if(p.buffs&&Object.keys(p.buffs).length)m.buffs={...(m.buffs||{}),...p.buffs};
       if(p.unread.length)bad.push(`${p.name} (${p.unread.join(', ')})`);
       else if(!hasData(m)&&Object.keys(p.out).length)bad.push(`${p.name} (missing ${['inf','cav','cap'].filter(f=>m[f]==null).map(f=>LAB[f]).join(', ')})`);
     }
