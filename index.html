@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 12</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 13</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -164,8 +164,18 @@ function kw(t){
 }
 function parseChat(text){
   const out={},unread=[];
-  const lines=String(text).replace(/\u200f|\u200e/g,'').replace(/@\S+/g,' ').split(/\n|\/|;|\|/).map(l=>l.trim()).filter(Boolean);
+  const t0=String(text).replace(/\u200f|\u200e/g,'').replace(/@\S+/g,' ')
+    // "6 marches of 184k", "6x184k", "6 marches @ 184k" → marches and march size
+    .replace(/\b(\d{1,2})\s*(?:marche?s?|queues?|slots?)?\s*(?:of|x|×|@|at)\s*(\d[\d,.]*\s*k?)\b/gi,(m,a,b)=>(/k/i.test(b)||b.replace(/\D/g,'').length>=5)?`${a} marches / ${b} march size`:m)
+    // "5 troops", "5 armies", "5 teams" → marches
+    .replace(/\b(\d{1,2})\s+(?:troops?|arm(?:y|ies)|teams?|squads?)\b/gi,'$1 marches');
+  const lines=t0.split(/\n|\/|;|\|/).map(l=>l.trim()).filter(Boolean);
   for(const line of lines){
+    // one total for Infantry + Cavalry together can't be split: ask the player
+    if(/\binf\w*\s*(?:\+|&|and|\/|,)\s*cav|\bcav\w*\s*(?:\+|&|and|\/|,)\s*inf/i.test(line)){const m=line.match(NUMRE);unread.push(`Infantry + Cavalry given as one total${m?` (${m[0].trim()})`:''}: ask for each`);continue}
+    // chat time stamps like "2026-12-15 17:51" or "18:07"
+    if(/\b\d{4}[-.\/]\d{1,2}[-.\/]?\d{0,2}|\b\d{1,2}:\d{2}\b/.test(line)&&!kw(line.replace(/[\d.,:\s-]+/g,' ')))continue;
+    if(/^\d{4}[.\-]\d/.test(line))continue;
     const ms=[...line.matchAll(NUMRE)];
     if(!ms.length)continue;
     const seg=(i,dir)=>dir>0?line.slice(ms[i].index+ms[i][0].length,i+1<ms.length?ms[i+1].index:undefined):line.slice(i?ms[i-1].index+ms[i-1][0].length:0,ms[i].index);
@@ -269,7 +279,7 @@ function shotLines(blocks,width,extra){
     const edge=starts.length>2?starts[Math.floor(starts.length/2)]:0;
     for(const ws of lines){
       const y0=Math.min(...ws.map(w=>w.bbox.y0)),y1=Math.max(...ws.map(w=>w.bbox.y1));
-      if(ws.some(w=>/\[[A-Za-z0-9]{2,5}\]/.test(w.text))){out.push({y0,y1,ws,head:true});continue}
+      if(ws.some(w=>/\[(?:[A-Za-z0-9]{2,5}\]|[A-Z0-9]{2,4}J[A-Za-z0-9_])/.test(w.text))){out.push({y0,y1,ws,head:true});continue}
       let k=ws.filter(w=>w.bbox.x1>=edge-6&&!(w.confidence<30&&w.text.length<3));
       const keep=[];for(const w of k){const prev=keep[keep.length-1];if(prev&&w.bbox.x0-prev.bbox.x1>gapMax&&w.text.length<=3)continue;keep.push(w)}
       if(keep.length)out.push({y0,y1,ws:keep,edge:keep[0].bbox.x0});
@@ -292,14 +302,15 @@ function shotLines(blocks,width,extra){
    and read each player's numbers. Falls back to the roster reader when there are no chat names. */
 function parseShotText(text){
   const lines=String(text).replace(/[‎‏‪-‮]/g,'').split(/\n/).map(l=>l.trim()).filter(Boolean);
-  const HEAD=/\[[A-Za-z0-9]{2,5}\]\s*([A-Za-z0-9_؀-ۿ][^\s\[\]|]{1,24})/;
+  const HEAD=/\[(?:[A-Za-z0-9]{2,5}\]|[A-Z0-9]{2,4}J(?=[A-Za-z0-9_]))\s*([A-Za-z0-9_؀-ۿ][^\[\]|]{1,30})/;
+  const cleanName=n=>{let t=n.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\u061c]/g,'').trim().split(/\s+/);const core=x=>x.replace(/[^\p{L}\p{N}_]/gu,'');while(t.length>1&&core(t[t.length-1]).length<=2)t.pop();return t.join(' ').slice(0,24).replace(/[^\w\u0600-\u06ff]+$/,'')};
   const blocks=[];let cur=null;
   for(const l of lines){
     const h=l.match(HEAD);
-    if(h){cur={name:h[1].replace(/[^\w؀-ۿ]+$/,''),lines:[]};blocks.push(cur);continue}
+    if(h){cur={name:cleanName(h[1]),lines:[]};blocks.push(cur);continue}
     if(cur)cur.lines.push(l);
   }
-  const PLAN=/send\s*:|receiv|total\s*(?:received|sent)|home\s*:|→|->|—\s*\d/i;
+  const PLAN=/send\s*:|receiv|total\s*(?:received|sent)|home\s*:|→|->|[a-z0-9_]\s+—\s*\d[\d,.]{4,}/i;
   if(!blocks.length){
     if(lines.filter(l=>PLAN.test(l)).length>=2)return[]; // a screenshot of a finished plan, not of players' numbers
     return parseBlocks(lines.join('\n')).filter(p=>/[a-z\u0600-\u06ff]{2}/i.test(p.name)&&['inf','cav','cap'].some(f=>p.out[f]!=null))
@@ -308,16 +319,20 @@ function parseShotText(text){
   const found=[];
   for(const b of blocks){
     if(b.lines.some(l=>PLAN.test(l)))continue;
-    const keep=b.lines.map(l=>l.replace(/@\S+/g,' ').replace(/[|“”"'`~¥©®]/g,' ')).filter(l=>/\d/.test(l)&&(kw(l.replace(/[\d.,:\s]+/g,' '))||/\d{3}|\d\s*k\b/i.test(l)||/^\W*\d{1,2}\W*(?:marches?|مسير)/i.test(l)));
+    const keep=b.lines.map(l=>l.replace(/@\S+/g,' ').replace(/[|“”"'`~¥©®]/g,' ')).filter(l=>/\d/.test(l)&&(kw(l.replace(/[\d.,:\s]+/g,' '))||/\d{3}|\d\s*k\b/i.test(l)||/^\W*\d{1,2}\W*(?:marches?|مسير|troops?|arm(?:y|ies)|teams?|squads?)/i.test(l)));
     const bf={};for(const l of b.lines){const x=parseBuffLine(l);if(x)Object.assign(bf,x)}
-    const {out}=parseChat(keep.join('\n'));
+    const {out,unread}=parseChat(keep.join('\n'));
+    const notes=unread.filter(u=>/one total/.test(u));
+    // a player who gave Infantry + Cavalry as one total: don't keep that total as Infantry or Cavalry
+    for(const n of notes){const m=n.match(/\(([^)]+)\)/);const v=m&&parseNum(m[1],true);if(isNum(v))for(const f of ['inf','cav'])if(out[f]===v)delete out[f]}
     // a bare number with no word next to it: use the usual order (marches, march size, infantry, cavalry)
     const ORD=['marches','cap','inf','cav'];
     if(keep.length===4)keep.forEach((l,i)=>{const m=l.match(/^[^\p{L}\d]*(\d[\d,. ]*[km]?)[^\p{L}\d]*$/iu);const f=ORD[i];if(!m||!f||out[f]!=null)return;
       const v=parseNum(m[1].trim(),f!=='marches');if(isNum(v)&&(f==='marches'?v>=1&&v<=20:v>=1000))out[f]=v});
-    if(!Object.keys(out).length)continue;
+    if(!Object.keys(out).length&&!notes.length)continue;
     const prev=found.find(f=>f.name.toLowerCase()===b.name.toLowerCase());
-    if(prev){Object.assign(prev.out,out);prev.text+='\n'+keep.join('\n')}else found.push({name:b.name,text:keep.join('\n'),out,buffs:bf,role:''});
+    if(prev){for(const k in out)if(prev.out[k]==null)prev.out[k]=out[k];prev.text+='\n'+keep.join('\n');for(const n of notes)if(!prev.notes.includes(n))prev.notes.push(n)}
+    else found.push({name:b.name,text:keep.join('\n'),out,buffs:bf,role:'',notes});
   }
   return found;
 }
@@ -813,13 +828,16 @@ async function ocrWorkers(){
   return ocr={main,digits};
 }
 async function shotCanvas(file,crop){
-  const bmp=await createImageBitmap(file);
+  const bmp=await createImageBitmap(file,{colorSpaceConversion:'none',premultiplyAlpha:'none'});
   const l=crop?Math.round(bmp.width*.17):0,r=crop?Math.round(bmp.width*.84):bmp.width;
   const c=document.createElement('canvas');c.width=r-l;c.height=bmp.height;
   const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,l,0,r-l,bmp.height,0,0,r-l,bmp.height);bmp.close&&bmp.close();
   // game chat: keep only the dark text (black on white), which hides the golden decorations behind the bubbles
   const im=x.getImageData(0,0,c.width,c.height),d=im.data;
-  for(let i=0;i<d.length;i+=4){const v=.299*d[i]+.587*d[i+1]+.114*d[i+2];const o=crop?(v<160?0:255):v;d[i]=d[i+1]=d[i+2]=o}
+  // gray the same way as the Discord bot (Rec.709 in linear light), so both read the same
+  const L=new Float32Array(256);for(let v=0;v<256;v++){const x=v/255;L[v]=x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)}
+  const T=L[160],enc=y=>Math.round(255*(y<=.0031308?12.92*y:1.055*Math.pow(y,1/2.4)-.055));
+  for(let i=0;i<d.length;i+=4){const y=.2126*L[d[i]]+.7152*L[d[i+1]]+.0722*L[d[i+2]];const o=crop?(y<T?0:255):enc(y);d[i]=d[i+1]=d[i+2]=o}
   x.putImageData(im,0,0);
   return c;
 }
@@ -829,12 +847,14 @@ async function ocrOne(file){
     const c=await shotCanvas(file,crop);
     const {data}=await main.recognize(c,{},{blocks:true});
     for(const b of data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines){
-      if(!/[\u0600-\u06ff]/.test(l.text))continue; // numbers next to Arabic words: read again, digits only
+      const ar=/[\u0600-\u06ff]/.test(l.text);
       for(const w of l.words){if(!/^\d/.test(w.text))continue;
-        const bb=w.bbox,h=bb.y1-bb.y0;
+        const bb=w.bbox,h=bb.y1-bb.y0,n=w.text.replace(/[.,]+$/,'').length;
+        // numbers next to Arabic words, or too short for their space ("984860" read as "0"): read again, digits only
+        if(!ar&&n>=(bb.x1-bb.x0)/(h*.55)*.6)continue;
         const r=await digits.recognize(c,{rectangle:{left:Math.max(0,bb.x0-h),top:Math.max(0,bb.y0-6),width:bb.x1-bb.x0+2*h,height:h+12}});
         const t=r.data.text.replace(/\s+/g,'').replace(/[.,]+$/,'');
-        if(/^\d[\d,.]*[kKmM]?$/.test(t)&&t.length>=w.text.replace(/[.,]+$/,'').length)w.text=t}
+        if(/^\d[\d,.]*[kKmM]?$/.test(t)&&(ar?t.length>=n:t.length>n))w.text=t}
     }
     let extra=[];
     if(crop){await digits.setParameters({tessedit_pageseg_mode:'11'});
@@ -856,7 +876,8 @@ async function ocrShots(files){
       shot.status=`Reading screenshot ${i+1} of ${list.length}…`;const st=$('#shotS');if(st)st.textContent=shot.status;
       for(const p of await ocrOne(list[i])){
         const prev=found.find(f=>f.name.toLowerCase()===p.name.toLowerCase());
-        if(prev)Object.assign(prev,p.out);else found.push({name:p.name,text:p.text||Object.entries(p.out).map(([k,v])=>LAB[k]+' '+fmt(v)).join('\n'),on:true,inf:null,cav:null,cap:null,marches:null,rcap:null,...p.out});
+        const text=(p.text||Object.entries(p.out).map(([k,v])=>LAB[k]+' '+fmt(v)).join('\n'))+((p.notes||[]).length?'\n⚠️ '+p.notes.join('\n⚠️ '):'');
+        if(prev){for(const k in p.out)if(prev[k]==null)prev[k]=p.out[k];prev.text+='\n'+text}else found.push({name:p.name,text,on:true,inf:null,cav:null,cap:null,marches:null,rcap:null,...p.out});
       }
     }
     shot.items=shot.items.concat(found);
