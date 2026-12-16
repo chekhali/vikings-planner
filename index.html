@@ -58,6 +58,7 @@ main{max-width:1100px;margin:auto;padding:16px 16px 80px}
 .fx{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 92px 44px;gap:6px;align-items:center;margin-bottom:8px}
 .fx button{padding:0}
 @media(max-width:520px){.fx{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}.fx .arr{display:none}.fx select:nth-of-type(3){grid-column:1/3}}
+.bsel{max-width:260px}
 .buffs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}.buffs>span{color:var(--mute);font-weight:600;font-size:13px;margin-right:4px}
 .buffs label{display:flex;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:0 12px;min-height:40px;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
 .buffs label:has(input:checked){background:var(--red);border-color:var(--red);color:#fff}
@@ -103,7 +104,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 6</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 7</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -120,6 +121,7 @@ const DEF={maxMarches:6,intMin:400000,intPref:500000,intMax:600000,noDataMin:500
 const BUFFS=[
   {id:'deploy',name:'Deployment boost',options:[{id:'d1',label:'I',pct:10,full:'Deployment Capacity Boost I (2h)'},{id:'d2',label:'II',pct:20,full:'Deployment Capacity Boost II (12h)'}]},
   {id:'marshal',name:'Marshal title',options:[{id:'m',label:'Marshal',flat:3750,full:'Marshal (king appointment)'}]},
+  {id:'roar',name:'Pet: Fearless Roar',options:Array.from({length:10},(_,i)=>({id:'r'+(i+1),label:'Fearless Roar Lv. '+(i+1),flat:1500*(i+1)}))},
 ];
 const bText=o=>o.pct?`+${o.pct}%`:`+${fmt(o.flat)}`;
 const buffOpts=m=>BUFFS.map(b=>b.options.find(o=>o.id===(m.buffs||{})[b.id])).filter(Boolean);
@@ -618,7 +620,9 @@ function memberCard(g,m){
   <label>Marches <small>(blank = ${g.rules.maxMarches})</small><input data-f="marches" inputmode="numeric" value="${m.marches==null?'':m.marches}"></label>
   <label class="rc">Reinforcement cap <small>(optional: most troops their city can take in)</small><input data-f="rcap" inputmode="decimal" value="${numVal(m.rcap)}" placeholder="e.g. 965,000"></label>
   </div>
-  ${BUFFS.map(b=>`<div class="buffs" role="radiogroup" aria-label="${esc(b.name)}"><span>${esc(b.name)}</span>${[{id:'',label:'None'},...b.options].map(o=>`<label><input type="radio" name="bf-${esc(m.id)}-${b.id}" data-buff="${b.id}" value="${o.id}"${((m.buffs||{})[b.id]||'')===o.id?' checked':''}>${o.id?`${o.label} ${bText(o)}`:'None'}</label>`).join('')}</div>`).join('')}
+  ${BUFFS.map(b=>{const cur=(m.buffs||{})[b.id]||'';
+    if(b.options.length>3)return`<label class="bsel">${esc(b.name)}<select data-buff="${b.id}">${[{id:'',label:'None'},...b.options].map(o=>`<option value="${o.id}"${cur===o.id?' selected':''}>${o.id?`${esc(o.label.replace(/^.*(Lv\. \d+)$/,'$1'))} ${bText(o)}`:'None'}</option>`).join('')}</select></label>`;
+    return`<div class="buffs" role="radiogroup" aria-label="${esc(b.name)}"><span>${esc(b.name)}</span>${[{id:'',label:'None'},...b.options].map(o=>`<label><input type="radio" name="bf-${esc(m.id)}-${b.id}" data-buff="${b.id}" value="${o.id}"${cur===o.id?' checked':''}>${o.id?`${o.label} ${bText(o)}`:'None'}</label>`).join('')}</div>`}).join('')}
   <div class="mfoot"><span class="calc">${calcLine(g,m)}</span><label class="chk"><input type="checkbox" data-f="excluded"${m.excluded?' checked':''}> Exclude</label></div></div>`;
 }
 function membersView(g){
