@@ -43,7 +43,7 @@ main{max-width:1100px;margin:auto;padding:16px 16px 80px}
 .mcard.ex{opacity:.55}
 .mtop{display:grid;grid-template-columns:minmax(0,1fr) 130px 44px;gap:8px}
 .mtop button{padding:0;font-size:22px;line-height:1}
-.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.nums .rc{grid-column:1/-1}.nums small{font-weight:400}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.nums .rc{grid-column:1/-1}.nums label{align-content:end}.nums small{font-weight:400}
 @media(max-width:520px){.nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .calc{font-size:13px;color:var(--mute)}
 .calc b{color:var(--ink);font-weight:600}
@@ -58,6 +58,11 @@ main{max-width:1100px;margin:auto;padding:16px 16px 80px}
 .fx{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 92px 44px;gap:6px;align-items:center;margin-bottom:8px}
 .fx button{padding:0}
 @media(max-width:520px){.fx{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}.fx .arr{display:none}.fx select:nth-of-type(3){grid-column:1/3}}
+.buffs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}.buffs>span{color:var(--mute);font-weight:600;font-size:13px;margin-right:4px}
+.buffs label{display:flex;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:0 12px;min-height:40px;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
+.buffs label:has(input:checked){background:var(--red);border-color:var(--red);color:#fff}
+.buffs input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.buffs label:has(input:focus-visible){outline:3px solid var(--inf);outline-offset:2px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips label{flex-direction:row;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:0 12px;min-height:40px;color:var(--ink);font-weight:500;font-size:14px}
 .chips input{width:18px;min-height:18px;height:18px;accent-color:var(--red)}
@@ -98,7 +103,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 4</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 5</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -111,6 +116,14 @@ const fmt=n=>Math.round(n||0).toLocaleString('en-US');
 const kf=n=>{n=Math.round(n||0);if(Math.abs(n)>=1e6)return(n/1e6).toFixed(2).replace(/\.?0+$/,'')+'m';if(Math.abs(n)>=1e3)return String(Math.round(n/100)/10).replace(/\.0$/,'')+'k';return String(n)};
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 const DEF={maxMarches:6,intMin:400000,intPref:500000,intMax:600000,noDataMin:500000,extCap:300000};
+/* March capacity buffs. Each group is pick-one; different groups add together. */
+const BUFFS=[
+  {id:'deploy',name:'Deployment boost',options:[{id:'d1',label:'I',pct:10,full:'Deployment Capacity Boost I (2h)'},{id:'d2',label:'II',pct:20,full:'Deployment Capacity Boost II (12h)'}]},
+];
+const buffOpts=m=>BUFFS.map(b=>b.options.find(o=>o.id===(m.buffs||{})[b.id])).filter(Boolean);
+const buffPct=m=>buffOpts(m).reduce((a,o)=>a+o.pct,0);
+const effCap=m=>isNum(m.cap)?Math.floor(m.cap*(100+buffPct(m))/100):m.cap;
+const buffShort=m=>buffOpts(m).map(o=>`${BUFFS.find(b=>b.options.includes(o)).name} ${o.label} (+${o.pct}%)`).join(' + ');
 const NUMF=['inf','cav','cap','marches','rcap'];
 const TROOPF=['inf','cav','cap','rcap'];
 
@@ -172,7 +185,7 @@ function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(see
 function solve(g){
   const R={...DEF,...(g.rules||{})};
   const iss=[];const add=(l,t)=>iss.push({l,t});
-  const named=(g.members||[]).filter(m=>(m.name||'').trim());
+  const named=(g.members||[]).filter(m=>(m.name||'').trim()).map(m=>({...m,baseCap:m.cap,cap:effCap(m)}));
   const nm={};named.forEach(m=>nm[m.id]=m.name.trim());
   const excluded=named.filter(m=>m.excluded),mem=named.filter(m=>!m.excluded);
   const order={};mem.forEach((m,i)=>order[m.id]=i);
@@ -378,7 +391,8 @@ function finish(g,R,X){
   const msgs=[];
   for(const id of senders){
     const s=S[id],o=out[id],i=inc[id];
-    const body=['Send:'];
+    const bs=buffShort(s.m);
+    const body=[bs?`Send (turn on ${bs} first):`:'Send:'];
     if(!o.list.length)body.push('• nothing: no deployable troops');
     for(const r of o.list)body.push(`• ${fmt(r.z)} → ${tname(r)} (${typ(r)})${r.partial?' partial':''}`);
     body.push(i.list.length?`Receives: ${i.list.map(r=>`${nm[r.from]} ${kf(r.z)}`).join('; ')} = ${fmt(tot(i))}`:'Receives: nothing');
@@ -487,7 +501,9 @@ function clean(id,v){
   for(const k in DEF)if(isNum(v.rules?.[k]))g.rules[k]=v.rules[k];
   for(const m of Array.isArray(v.members)?v.members:[]){if(!m||typeof m!=='object')continue;
     const o={id:String(m.id||uid()),name:String(m.name||''),role:['strong','weak'].includes(m.role)?m.role:'',excluded:!!m.excluded,at:+m.at||0};
-    for(const f of NUMF)o[f]=isNum(m[f])?m[f]:null;g.members.push(o)}
+    for(const f of NUMF)o[f]=isNum(m[f])?m[f]:null;
+    o.buffs={};for(const b of BUFFS){const v=m.buffs&&m.buffs[b.id];if(b.options.some(x=>x.id===v))o.buffs[b.id]=v}
+    g.members.push(o)}
   for(const f of Array.isArray(v.fixed)?v.fixed:[])if(f&&typeof f==='object')g.fixed.push({id:String(f.id||uid()),from:String(f.from||''),to:String(f.to||''),type:['inf','cav'].includes(f.type)?f.type:'any'});
   g.exclusive=(Array.isArray(v.exclusive)?v.exclusive:[]).map(String);
   return g;
@@ -581,9 +597,10 @@ function calcLine(g,m){
   const R={...DEF,...g.rules};
   if(m.excluded)return'Excluded from this plan';
   if(!hasData(m))return someData(m)?'<span class="warn">Incomplete: fill Infantry, Cavalry and March size, or leave all blank to receive only</span>':'Receives only (no troop data)';
-  const n=m.marches>0?m.marches:R.maxMarches,capT=m.cap*n,dI=Math.min(m.inf,capT),dC=Math.min(m.cav,capT-dI),t=dI+dC,mm=Math.ceil(t/m.cap);
+  const cap=effCap(m),pct=buffPct(m);
+  const n=m.marches>0?m.marches:R.maxMarches,capT=cap*n,dI=Math.min(m.inf,capT),dC=Math.min(m.cav,capT-dI),t=dI+dC,mm=Math.ceil(t/cap);
   const hI=m.inf-dI,hC=m.cav-dC;
-  return`Sends <b>${fmt(t)}</b> in ${mm} march${mm===1?'':'es'}${hI||hC?` · Home ${fmt(hI)} Inf + ${fmt(hC)} Cav`:''}${hC>0?' · <b>receives Infantry only</b>':''}${m.cap>R.extCap?` · <span class="warn">march over ${kf(R.extCap)}: internal targets only</span>`:''}`;
+  return`${pct?`March size <b>${fmt(cap)}</b> with +${pct}% · `:''}Sends <b>${fmt(t)}</b> in ${mm} march${mm===1?'':'es'}${hI||hC?` · Home ${fmt(hI)} Inf + ${fmt(hC)} Cav`:''}${hC>0?' · <b>receives Infantry only</b>':''}${cap>R.extCap?` · <span class="warn">march over ${kf(R.extCap)}: internal targets only</span>`:''}`;
 }
 function memberCard(g,m){
   return`<div class="mcard${m.excluded?' ex':''}" data-id="${esc(m.id)}">
@@ -595,6 +612,7 @@ function memberCard(g,m){
   <label>Marches <small>(blank = ${g.rules.maxMarches})</small><input data-f="marches" inputmode="numeric" value="${m.marches==null?'':m.marches}"></label>
   <label class="rc">Reinforcement cap <small>(optional: most troops their city can take in)</small><input data-f="rcap" inputmode="decimal" value="${numVal(m.rcap)}" placeholder="e.g. 965,000"></label>
   </div>
+  ${BUFFS.map(b=>`<div class="buffs" role="radiogroup" aria-label="${esc(b.name)}"><span>${esc(b.name)}</span>${[{id:'',label:'None'},...b.options].map(o=>`<label><input type="radio" name="bf-${esc(m.id)}-${b.id}" data-buff="${b.id}" value="${o.id}"${((m.buffs||{})[b.id]||'')===o.id?' checked':''}>${o.id?`${o.label} +${o.pct}%`:'None'}</label>`).join('')}</div>`).join('')}
   <div class="mfoot"><span class="calc">${calcLine(g,m)}</span><label class="chk"><input type="checkbox" data-f="excluded"${m.excluded?' checked':''}> Exclude</label></div></div>`;
 }
 function membersView(g){
@@ -701,7 +719,7 @@ function planView(g){
   return`<tr><td>${esc(nm[id])}${r.infOnly?' <small class="inf">Inf only</small>':''}${r.noData?' <small>receive-only</small>':''}${r.role==='weak'?' <small>weaker</small>':''}</td><td><div class="bar" title="${fmt(i.inf)} Inf, ${fmt(i.cav)} Cav"><i class="bi" style="width:${i.inf/maxIn*100}%"></i><i class="bc" style="width:${i.cav/maxIn*100}%"></i></div></td><td>${fmt(x)}</td><td>${s}</td></tr>`}).join('')}</tbody></table></div></div>`;
   // A
   h+=`<div class="box"><h3>A. Troop summary</h3><div class="scroll"><table><thead><tr><th>Player</th><th>Inf</th><th>Cav</th><th>Total</th><th>March</th><th>Marches</th><th>Max deploy</th><th>Home Inf</th><th>Home Cav</th><th>Reinf. cap</th><th>Inf-only</th></tr></thead><tbody>
-  ${senders.map(id=>{const s=S[id],m=s.m;return`<tr><td>${esc(nm[id])}</td><td>${fmt(m.inf)}</td><td>${fmt(m.cav)}</td><td>${fmt(m.inf+m.cav)}</td><td>${fmt(m.cap)}</td><td>${out[id].list.length} / ${s.n}</td><td>${fmt(tot(out[id]))}</td><td>${fmt(home[id].inf)}</td><td>${fmt(home[id].cav)}</td><td>${RC[id].rcap<Infinity?fmt(RC[id].rcap):'—'}</td><td>${RC[id].infOnly?'Yes':'No'}</td></tr>`}).join('')}
+  ${senders.map(id=>{const s=S[id],m=s.m;return`<tr><td>${esc(nm[id])}</td><td>${fmt(m.inf)}</td><td>${fmt(m.cav)}</td><td>${fmt(m.inf+m.cav)}</td><td>${fmt(m.cap)}${m.cap!==m.baseCap?` <small>(${fmt(m.baseCap)} +${buffPct(m)}%)</small>`:''}</td><td>${out[id].list.length} / ${s.n}</td><td>${fmt(tot(out[id]))}</td><td>${fmt(home[id].inf)}</td><td>${fmt(home[id].cav)}</td><td>${RC[id].rcap<Infinity?fmt(RC[id].rcap):'—'}</td><td>${RC[id].infOnly?'Yes':'No'}</td></tr>`}).join('')}
   ${P.recvOnly.map(id=>`<tr><td>${esc(nm[id])}</td><td colspan="8" style="text-align:left;color:var(--mute)">No troop data: receives only</td><td>${RC[id].rcap<Infinity?fmt(RC[id].rcap):'—'}</td><td>—</td></tr>`).join('')}</tbody></table></div></div>`;
   // B
   const mcard=(m)=>m.parts.map((p,k)=>`<div class="msg"><div class="mh"><span>${esc(nm[m.who])}${m.parts.length>1?` · part ${k+1}/${m.parts.length}`:''} · ${p.length} chars</span><button class="ghost" data-copy="${esc(p)}">Copy</button></div><pre>${esc(p)}</pre></div>`).join('');
@@ -745,7 +763,7 @@ function newGroup(name,members){
   groups[id]={id,name,leader:'',updated:Date.now(),rules:{...DEF},members:members||[],fixed:[],exclusive:[],externals:'',notes:''};
   location.hash='g-'+id;curTab='members';dirty.add(id);touch();
 }
-const blank=()=>({id:uid(),name:'',role:'',excluded:false,at:Date.now(),inf:null,cav:null,cap:null,marches:null,rcap:null});
+const blank=()=>({id:uid(),name:'',role:'',excluded:false,at:Date.now(),inf:null,cav:null,cap:null,marches:null,rcap:null,buffs:{}});
 function sample(){
   const d=[['Ragnar',900000,700000,250000,'strong'],['Freya',600000,500000,220000,'strong'],['Bjorn',450000,300000,180000,''],['Astrid',380000,260000,160000,''],['Leif',300000,220000,150000,''],['Sigrid',250000,150000,140000,''],['Erik',180000,120000,120000,'weak'],['Ingrid',150000,90000,110000,'weak']];
   const ms=d.map(([name,inf,cav,cap,role])=>({...blank(),name,inf,cav,cap,role}));
@@ -874,6 +892,7 @@ view.addEventListener('input',e=>{
 view.addEventListener('change',e=>{
   const el=e.target,g=cur();if(!g)return;
   const card=el.closest('.mcard');
+  if(card&&el.dataset.buff){const m=g.members.find(x=>x.id===card.dataset.id);if(!m)return;m.buffs={...(m.buffs||{})};if(el.value)m.buffs[el.dataset.buff]=el.value;else delete m.buffs[el.dataset.buff];card.querySelector('.calc').innerHTML=calcLine(g,m);touch();return}
   if(card&&(el.dataset.f==='role'||el.dataset.f==='excluded')){const m=g.members.find(x=>x.id===card.dataset.id);if(!m)return;if(el.dataset.f==='role')m.role=el.value;else{m.excluded=el.checked;card.classList.toggle('ex',el.checked)}card.querySelector('.calc').innerHTML=calcLine(g,m);touch();return}
   if(el.dataset.fx){const f=g.fixed[+el.closest('.fx').dataset.i];if(f){f[el.dataset.fx]=el.value;touch()}return}
   if(el.dataset.sf==='on'){const it=shot.items[+el.closest('[data-k]').dataset.k];if(it)it.on=el.checked;return}
