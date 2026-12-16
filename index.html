@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 14</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 15</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -156,7 +156,7 @@ function kw(t){
   t=t.toLowerCase();
   if(/reinf|rein\b|garrison|embassy|تعزيز|التعزيزات|الاستقبال|refuerzo|renfort|verstärk|подкреп/.test(t))return'rcap';
   if(/\barch|ranged|\bbows?\b|رماة|رماه|arquer|bogen|лучн|\btotal\b|المجموع|power/.test(t))return'skip';
-  if(/cap|size|load|per\s*march|troops\s*per|\bmc\b|\bms\b|سعة|سعه|حجم|capacid|capacité|kapazit|вмест|ёмк/.test(t))return'cap';
+  if(/cap|size|load|deploy|dep\b|per\s*march|troops\s*per|\bmc\b|\bms\b|سعة|سعه|حجم|capacid|capacité|kapazit|вмест|ёмк/.test(t))return'cap';
   if(/inf|foot|مشا|مشاة|مشاه|piyade|пехот/.test(t))return'inf';
   if(/cav|calv|caval|kav|horse|rider|knight|\bcv\b|فرس|فارس|خيال|caball|süvari|suvari|кавал|конн/.test(t))return'cav';
   if(/march|queue|slot|squad|formation|مسير|مسيرات|زحف|marcha|marche|marsch|марш|отряд/.test(t))return'marches';
@@ -173,6 +173,8 @@ function parseChat(text){
   for(const line of lines){
     // one total for Infantry + Cavalry together can't be split: ask the player
     if(/\binf\w*\s*(?:\+|&|and|\/|,)\s*cav|\bcav\w*\s*(?:\+|&|and|\/|,)\s*inf/i.test(line)){const m=line.match(NUMRE);unread.push(`Infantry + Cavalry given as one total${m?` (${m[0].trim()})`:''}: ask for each`);continue}
+    // buff lines ("deploy 2", "20%", "pet 6") are not troop numbers
+    if(parseBuffLine(line)&&!/\d{3}|\d\s*k\b/i.test(line.replace(/(?<=\d)[ ,.](?=\d{3})/g,'')))continue;
     // chat time stamps like "2026-12-15 17:51" or "18:07"
     if(/\b\d{4}[-.\/]\d{1,2}[-.\/]?\d{0,2}|\b\d{1,2}:\d{2}\b/.test(line)&&!kw(line.replace(/[\d.,:\s-]+/g,' ')))continue;
     if(/^\d{4}[.\-]\d/.test(line))continue;
