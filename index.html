@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 10</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 11</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -189,50 +189,72 @@ function parseChat(text){
 }
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
-/* buff lines in a roster: "Boost II", "boost 20%", "Marshal", "Roar 6", "pet lv 6", "roar 9000"; several on one line: "Boost II, Roar 6" */
-function parseBuffOne(t){
-  const out={};
-  if(/boost|deploy/.test(t)&&!/\d{3}/.test(t.replace(/[ ,.]/g,''))){
-    if(/\bii\b|\b2\b|20\s*%/.test(t))out.deploy='d2';else if(/\bi\b|\b1\b|10\s*%/.test(t))out.deploy='d1';
-  }
-  if(/marshal|مارشال/.test(t))out.marshal='m';
-  if(/roar|bison|\bpet\b/.test(t)){
-    const n=(t.match(/\d[\d,. ]*/)||[''])[0].replace(/[,. ]/g,'');const v=+n;
-    if(v>=1&&v<=10)out.roar='r'+v;else if(v>=1500&&v<=15000&&v%1500===0)out.roar='r'+v/1500;
-  }
-  return out;
-}
+/* buff and stronger/weaker words in a roster. Many spellings: "Boost II", "deploy 2", "20%", "+10 %",
+   "Marshal", "marshall", "king buff", "title", "Roar 6", "Pet 6", "pet lv6", "pet6", "6 pet", "roar 9000", Arabic too */
+const normT=t=>String(t).toLowerCase().replace(/[٠-٩]/g,d=>d.charCodeAt(0)-0x660).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-0x6f0).replace(/[٪﹪％]/g,'%').replace(/[‎‏]/g,'');
+const LV='(?:lv|lvl|level|lev|l|ل|مستوى)?\\.?\\s*';
 function parseBuffLine(line){
-  const out={};
-  for(const part of line.toLowerCase().split(/\s*(?:,\s+|\+|&|\band\b)\s*/))Object.assign(out,parseBuffOne(part));
+  const t=normT(line),out={};
+  // Deployment boost I / II: a percentage, or a boost word with a level
+  const pc=[...t.matchAll(/(?:^|[^\d])(10|20)\s*(?:%|percent|pct|بالمي)/g)].map(m=>+m[1]);
+  const DW='(?:boost\\w*|deploy\\w*|\\bdep\\b|deployment|capacity|\\bcap\\s*buff|march\\s*(?:size\\s*)?buff|march\\s*boost|\\bbuff|\\bdcb|تعزيز\\s*السعة|زيادة\\s*السعة|بوست)';
+  const big=/\d{3}/.test(t.replace(/(?<=\d)[ ,.](?=\d{3})/g,''));
+  const kw1=!big&&t.match(new RegExp(DW+'\\s*[:\\-]?\\s*'+LV+'(iii|ii|i|2|1|20|10)(?![\\d.,]*\\s*k)\\b'));
+  const kw2=!big&&t.match(new RegExp('\\b(ii|i|2|1)\\s*'+DW));
+  const lvl=kw1?kw1[1]:kw2?kw2[1]:null;
+  if(pc.includes(20)||['ii','2','20'].includes(lvl))out.deploy='d2';
+  else if(pc.includes(10)||['i','1','10'].includes(lvl))out.deploy='d1';
+  else if(!big&&new RegExp('^\\s*'+DW+'\\s*(?:on|yes|✅)?\\s*$').test(t))out.deploy='d2';
+  // Marshal (king's title, +3,750)
+  if(/marsh|marshl|\bmarsal|king'?s?\s*(?:buff|title)|\btitle\b|\b3[,. ]?750\b|مارشال|مشير|المارشال/.test(t))out.marshal='m';
+  // Pet: Fearless Roar, Lv.1-10 (+1,500 each)
+  const PW='(?:fearless\\s*roar|roar|bison|buffalo|\\bpets?|حيوان|بيت|الأليف|اليف)';
+  let m=t.match(new RegExp(PW+'(?:\\s*buff|\\s*skill)?\\s*[:\\-+]?\\s*'+LV+'(\\d[\\d,. ]*)'))||t.match(new RegExp('(?:^|\\s)'+LV+'(\\d{1,2})\\s*'+PW));
+  if(m){const v=+m[1].replace(/[,. ]/g,'');if(v>=1&&v<=10)out.roar='r'+v;else if(v>=1500&&v<=15000&&v%1500===0)out.roar='r'+v/1500}
   return Object.keys(out).length?out:null;
 }
-/* "Stronger" / "Weaker city" on its own line, or a tag after the name: "Bird (weak)", "Zilla - stronger" */
-const ROLEW='(strong(?:er)?|weak(?:er)?|قوي|ضعيف)';
-const roleOf=w=>/^(strong|قوي)/i.test(w)?'strong':'weak';
+const STRONGW='strong(?:er|est)?|big(?:ger|gest)?|whales?|heavy|top|powerful|high(?:er)?\\s*power|carry|giver|قوي[ةه]?|[اأ]قوى|كبير|حوت|💪';
+const WEAKW='weak(?:er|est)?|small(?:er|est)?|low(?:er)?(?:\\s*power)?|newbie|noob|new\\s*player|needs?\\s*(?:help|reinf\\w*|troops)|receiver|ضعيف[ةه]?|[اأ]ضعف|صغير|🐣';
+const roleOf=w=>new RegExp('^(?:'+STRONGW+')$','i').test(w.trim())?'strong':'weak';
+const FILL='(?:\\s+(?:player|city|one|account|acc|guy|member|لاعب|مدينة))?';
+/* a line that is only a tag: "Stronger", "weak city", "Role: big", "💪" */
 function parseRoleLine(line){
-  const m=line.trim().match(new RegExp('^(?:role\\s*[:\\-]?\\s*)?'+ROLEW+'(?:\\s+(?:player|city|one))?\\.?$','i'));
+  const m=normT(line).trim().match(new RegExp('^(?:(?:role|tag|status|type)\\s*[:\\-]?\\s*)?(?:is\\s+|a\\s+|the\\s+)?('+STRONGW+'|'+WEAKW+')'+FILL+'\\s*[.!]*$','i'));
   return m?roleOf(m[1]):null;
 }
+/* a tag anywhere in a short line ("weak, boost 2") */
+function roleIn(text){
+  const t=normT(text);
+  const m=t.match(new RegExp('(?:^|[^a-z])('+STRONGW+'|'+WEAKW+')(?![a-z])','i'));
+  return m?roleOf(m[1]):null;
+}
+/* a tag after the name: "Bird (weak)", "Zilla - stronger", "Eli [big]", "Steve, weaker city", "Bird weak", "Zilla 💪", "Bird (W)" */
 function splitNameRole(name){
-  const m=name.match(new RegExp('\\s*[(\\[\\-–—:,]\\s*'+ROLEW+'(?:\\s+(?:player|city))?\\s*[)\\]]?\\s*$','i'));
-  return m?{name:name.slice(0,m.index).trim(),role:roleOf(m[1])}:{name,role:''};
+  let m=name.match(new RegExp('\\s*[(\\[\\-–—:,|]\\s*('+STRONGW+'|'+WEAKW+'|s|w)'+FILL+'\\s*[)\\]]?\\s*$','i'));
+  if(!m)m=name.match(new RegExp('\\s+(strong(?:er|est)?|weak(?:er|est)?|قوي[ةه]?|ضعيف[ةه]?|💪|🐣)\\s*$','i'));
+  if(!m||!name.slice(0,m.index).trim())return{name,role:''};
+  const w=m[1].toLowerCase();
+  return{name:name.slice(0,m.index).trim(),role:w==='s'?'strong':w==='w'?'weak':roleOf(w)};
 }
 function parseBlocks(text){
   const players=[];let cur=null;
-  for(const raw of String(text).replace(/@\S+/g,' ').split(/\n/)){
-    const line=raw.trim().replace(/^[-•*\d]+[.)]\s+(?=\D)/,'');
-    if(!line)continue;
-    const rl=cur&&parseRoleLine(line);
-    if(rl){cur.role=rl;continue}
-    const bf=cur&&parseBuffLine(line);
-    if(bf){Object.assign(cur.buffs,bf);continue}
+  const isData=l=>{const k=kw(l.replace(/[\d.,:\s]+/g,' '));return /\d/.test(l)&&!parseBuffLine(l)&&(!!k||/^[\d\s.,:()km]+$/i.test(l)||/\d{3}|\d\s*[km]\b/i.test(l))};
+  const L=String(text).replace(/@\S+/g,' ').split(/\n/).map(r=>r.trim().replace(/^[-•*\d]+[.)]\s+(?=\D)/,'')).filter(Boolean);
+  L.forEach((line,i)=>{
+    // a word like "Marshall" or "Noob" after a finished player, followed by numbers, is the next player's name
+    const looksName=cur&&cur.lines.length&&!/\d/.test(line)&&L[i+1]&&isData(L[i+1]);
+    if(!looksName){
+      const rl=cur&&parseRoleLine(line);
+      if(rl){cur.role=rl;return}
+      const bf=cur&&parseBuffLine(line);
+      if(bf){Object.assign(cur.buffs,bf);const r2=roleIn(line);if(r2)cur.role=r2;return}
+    }
     const hasNum=/\d/.test(line),k=kw(line.replace(/[\d.,:\s]+/g,' '));
     const dataNum=/^[\d\s.,:()km]+$/i.test(line)||/\d{3}|\d\s*[km]\b/i.test(line);
     const nameLine=!k&&!dataNum;
-    if(nameLine){const nr=splitNameRole(line.replace(/^\s*\[[^\]]*\]\s*/,'').replace(/[:\-–—]+$/,'').trim());cur={name:nr.name.replace(/[:\-–—]+$/,'').trim(),role:nr.role,lines:[],buffs:{}};players.push(cur);continue}
+    if(nameLine){const nr=splitNameRole(line.replace(/^\s*\[[^\]]*\]\s*/,'').replace(/[:\-–—]+$/,'').trim());cur={name:nr.name.replace(/[:\-–—]+$/,'').trim(),role:nr.role,lines:[],buffs:{}};players.push(cur);return}
     if(cur&&hasNum)cur.lines.push(line);
-  }
+  });
   return players.filter(p=>p.name).map(p=>({name:p.name,role:p.role,buffs:p.buffs,...parseChat(p.lines.join('\n'))}));
 }
 /* ---------------- solver ---------------- */
