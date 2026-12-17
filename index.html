@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 16 Dec · 17</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 17 Dec · 1</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -251,7 +251,7 @@ function splitNameRole(name){
   const w=m[1].toLowerCase();
   return{name:name.slice(0,m.index).trim(),role:w==='s'?'strong':w==='w'?'weak':roleOf(w)};
 }
-function parseBlocks(text){
+function parseBlocks(text,keepOrphans){
   const players=[];let cur=null;
   const isData=l=>{const k=kw(l.replace(/[\d.,:\s]+/g,' '));return /\d/.test(l)&&!parseBuffLine(l)&&(!!k||/^[\d\s.,:()km]+$/i.test(l)||/\d{3}|\d\s*[km]\b/i.test(l))};
   const L=String(text).replace(/@\S+/g,' ').split(/\n/).map(r=>r.trim().replace(/^[-•*\d]+[.)]\s+(?=\D)/,'')).filter(Boolean);
@@ -269,9 +269,11 @@ function parseBlocks(text){
     // a line with no numbers is a name, unless it is a heading like "Infantry:"
     const nameLine=hasNum?!k&&!dataNum:!(k&&/:\s*$/.test(line));
     if(nameLine){const nr=splitNameRole(line.replace(/^\s*\[[^\]]*\]\s*/,'').replace(/[:\-–—]+$/,'').trim());cur={name:nr.name.replace(/[:\-–—]+$/,'').trim(),role:nr.role,lines:[],buffs:{}};players.push(cur);return}
+    // numbers with no name above them (the name was cut off or misread): keep them, so they can be flagged
+    if(!cur&&hasNum&&(k||dataNum)){cur={name:'',role:'',lines:[],buffs:{}};players.push(cur)}
     if(cur&&hasNum)cur.lines.push(line);
   });
-  const res=players.filter(p=>p.name).map(p=>({name:p.name,role:p.role,buffs:p.buffs,...parseChat(p.lines.join('\n'))}));
+  const res=players.filter(p=>p.name||keepOrphans&&p.lines.length).map(p=>({name:p.name,role:p.role,buffs:p.buffs,...parseChat(p.lines.join('\n'))}));
   // a title at the top ("Vikings", "Team Scoups", "Group 2 list") is not a player
   while(res.length>1&&!Object.keys(res[0].out).length&&!res[0].role&&!Object.keys(res[0].buffs||{}).length&&/\b(vikings?|group|team|roster|list|event|lv\.?|level|squad|alliance|members?|troops?|plan)\b/i.test(res[0].name))res.shift();
   return res;
@@ -322,8 +324,9 @@ function parseShotText(text){
   const PLAN=/send\s*:|receiv|total\s*(?:received|sent)|home\s*:|→|->|[a-z0-9_]\s+—\s*\d[\d,.]{4,}/i;
   if(!blocks.length){
     if(lines.filter(l=>PLAN.test(l)).length>=2)return[]; // a screenshot of a finished plan, not of players' numbers
-    return parseBlocks(lines.join('\n')).filter(p=>/[a-z\u0600-\u06ff]{2}/i.test(p.name)&&['inf','cav','cap'].some(f=>p.out[f]!=null))
-      .map(p=>({name:p.name,text:'',out:p.out,buffs:p.buffs,role:p.role}));
+    const okName=n=>/[a-z\u0600-\u06ff]{2}/i.test(n);
+    return parseBlocks(lines.join('\n'),true).filter(p=>['inf','cav','cap'].some(f=>p.out[f]!=null))
+      .map(p=>({name:okName(p.name)?p.name:'⚠️ name not read',text:'',out:p.out,buffs:p.buffs,role:p.role}));
   }
   const found=[];
   for(const b of blocks){
@@ -871,7 +874,9 @@ async function shotCanvas(file,crop,level=160){
   const im=x.getImageData(0,0,c.width,c.height),d=im.data;
   const L=new Float32Array(256);for(let v=0;v<256;v++){const y=v/255;L[v]=y<=.04045?y/12.92:Math.pow((y+.055)/1.055,2.4)}
   const T=L[level],enc=y=>Math.round(255*(y<=.0031308?12.92*y:1.055*Math.pow(y,1/2.4)-.055));
-  for(let i=0;i<d.length;i+=4){const y=.2126*L[d[i]]+.7152*L[d[i+1]]+.0722*L[d[i+2]];const o=crop?(y<T?0:255):enc(y);d[i]=d[i+1]=d[i+2]=o}
+  let sum=0;for(let i=0;i<d.length;i+=4){const y=.2126*L[d[i]]+.7152*L[d[i+1]]+.0722*L[d[i+2]];const o=crop?(y<T?0:255):enc(y);d[i]=d[i+1]=d[i+2]=o;sum+=o}
+  // light text on a dark background (dark mode): flip it, the reader works best on dark text
+  if(!crop&&sum/(d.length/4)<110)for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=255-d[i];
   x.putImageData(im,0,0);
   return c;
 }
@@ -1050,7 +1055,8 @@ function parsePaste(g,text){
   let added=0,updated=0,bad=[];
   const lines=String(text).split(/\n/).map(l=>l.trim()).filter(Boolean);
   if(lines.some(l=>/\d/.test(l)&&kw(l.replace(/[\d.,:\s]+/g,' ')))){
-    for(const p of parseBlocks(text)){
+    for(const p of parseBlocks(text,true)){
+      if(!p.name){if(Object.keys(p.out).length)bad.push('numbers at the top with no player name above them');continue}
       let m=g.members.find(x=>x.name.trim().toLowerCase()===p.name.toLowerCase());
       if(!m){m={...blank(),name:p.name};g.members.push(m);added++}else updated++;
       Object.assign(m,p.out);if(Object.keys(p.out).length)m.at=Date.now();
