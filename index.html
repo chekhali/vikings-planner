@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 29 Dec · 4</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 29 Dec · 5</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -435,7 +435,7 @@ function solve(g){
   const S={},RC={};
   for(const m of mem){
     if(hasData(m)){
-      const n=m.marches>0?Math.floor(m.marches):R.maxMarches,capT=m.cap*n;
+      const n=m.marches>0?Math.min(Math.floor(m.marches),R.maxMarches):R.maxMarches,capT=m.cap*n;
       const dI=Math.min(m.inf,capT),dC=Math.min(m.cav,capT-dI);
       S[m.id]={m,n,dI,dC,dropped:0};
     }else if(someData(m))add('warn',`${m.name.trim()}: troop numbers are incomplete, so they are treated as receive-only.`);
@@ -444,6 +444,8 @@ function solve(g){
   if(marshals.length>1)add('warn',`${marshals.map(m=>m.name.trim()).join(', ')} are all marked as Marshal, but only one player can hold the title at a time.`);
   const assumed=Object.keys(S).filter(id=>!(S[id].m.marches>0));
   if(assumed.length)add('info',`Assumed ${R.maxMarches} marches (none given) for: ${assumed.map(id=>nm[id]).join(', ')}.`);
+  const capped=Object.keys(S).filter(id=>S[id].m.marches>R.maxMarches);
+  if(capped.length)add('info',`Max marches per player is ${R.maxMarches} (Rules tab), so ${capped.map(id=>nm[id]+' ('+Math.floor(S[id].m.marches)+')').join(', ')} send${capped.length===1?'s':''} ${R.maxMarches}.`);
   const fixedList=(g.fixed||[]).filter(f=>f&&f.from&&f.to);
   const fixedPair=new Set(fixedList.map(f=>f.from+'>'+f.to));
   const excl=new Set((g.exclusive||[]).filter(id=>nm[id]&&!excluded.some(e=>e.id===id)));
@@ -725,8 +727,15 @@ function finish(g,R,X){
     else add('warn',`${nm[id]} gets ${fmt(x)}, ${fmt(x-r.hi)} over the ${kf(r.hi)} maximum: the only alternative was leaving troops home or using more external cities.`);
   }
   const extTot=extI+extC;
-  const lbCap=Math.ceil(extTot/R.extCap),lbSender=Math.max(0,...eCount),lb=Math.max(lbCap,lbSender);
-  if(extKeys.length>lb)add('info',`External cities used: ${extKeys.length}. The lower bound is ${lb} (${fmt(extTot)} ÷ ${kf(R.extCap)} cap = ${lbCap}; most external marches from one sender = ${lbSender}). Exact march sizes don't always pack tighter.`);
+  const lbCap=Math.ceil(extTot/R.extCap),lbSender=Math.max(0,...eCount);
+  // marches can't be split, so count how many full marches can share a city: marches over a third of the cap fit at
+  // most two to a city, and pairing the biggest with the smallest that fits gives the fewest cities for them (exact)
+  const exZ=rows.filter(x=>x.ext).map(x=>x.z),bigZ=exZ.filter(z=>z>R.extCap/3).sort((a,b)=>a-b);
+  let lbPack=0;for(let i=0,j=bigZ.length-1;i<=j;j--,lbPack++)if(i<j&&bigZ[i]+bigZ[j]<=R.extCap)i++;
+  const lb=Math.max(lbCap,lbSender,lbPack);
+  const fz=rows.filter(x=>x.ext&&!x.partial).map(x=>x.z),zr=fz.length?`${kf(Math.min(...fz))}–${kf(Math.max(...fz))}`:'';
+  if(extKeys.length>lb)add('info',`External cities used: ${extKeys.length}. The fewest possible is at least ${lb}: marches can't be split, and most full marches (${zr}) can't share a ${kf(R.extCap)} city. Exact march sizes don't always pack tighter.`);
+  else if(extKeys.length&&lbPack>lbCap)add('info',`External cities used: ${extKeys.length}, the fewest possible. Marches can't be split, and two full marches (${zr}) only share a ${kf(R.extCap)} city when they add up to ${kf(R.extCap)} or less. For fewer external cities, lower "Max marches per player" on the Rules tab (more troops stay home).`);
   const missing=(g.members||[]).filter(m=>(m.name||'').trim()&&!m.excluded&&!hasData(m));
   const errs=A.filter(a=>a.st==='bad').length+iss.filter(i=>i.l==='err').length,warns=A.filter(a=>a.st==='warn').length+iss.filter(i=>i.l==='warn').length;
   return{R,S,RC,rows,EX,extKeys,inc,out,home,senders,recvOnly,msgs,A,iss,nm,excluded,missing,
@@ -843,7 +852,7 @@ function calcLine(g,m){
   if(m.excluded)return'Excluded from this plan';
   if(!hasData(m))return someData(m)?'<span class="warn">Incomplete: fill Infantry, Cavalry and March size, or leave all blank to receive only</span>':'Receives only (no troop data)';
   const cap=effCap(m);
-  const n=m.marches>0?m.marches:R.maxMarches,capT=cap*n,dI=Math.min(m.inf,capT),dC=Math.min(m.cav,capT-dI),t=dI+dC,mm=Math.ceil(t/cap);
+  const n=m.marches>0?Math.min(m.marches,R.maxMarches):R.maxMarches,capT=cap*n,dI=Math.min(m.inf,capT),dC=Math.min(m.cav,capT-dI),t=dI+dC,mm=Math.ceil(t/cap);
   const hI=m.inf-dI,hC=m.cav-dC;
   return`Sends <b>${fmt(t)}</b> in ${mm} march${mm===1?'':'es'}${hI||hC?` · Home ${fmt(hI)} Inf + ${fmt(hC)} Cav`:''}${hC>0?' · <b>receives Infantry only</b>':''}${cap>R.extCap?` · <span class="warn">march over ${kf(R.extCap)}: internal targets only</span>`:''}`;
 }
