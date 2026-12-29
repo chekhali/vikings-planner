@@ -105,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 29 Dec · 1</small></div></div></header>
+<header><div class="in"><div><h1>Vikings Lv.21 planner</h1><p>Enter your group's troops, then build the reinforcement plan.</p></div><div style="display:grid;gap:4px;justify-items:end"><span id="sync">Connecting…</span><small id="ver" style="opacity:.75;font-size:12px">Version 29 Dec · 2</small></div></div></header>
 <div id="upd" class="banner" hidden style="max-width:1100px;margin:12px auto 0;border-left-color:var(--inf);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>A newer version of the planner is available. Your groups are kept.</span><button class="pri" id="updB">Update now</button></div>
 <main id="view"><p class="hint">Loading groups…</p></main>
 <div id="toast" hidden><span id="toastT"></span><button id="toastB">Undo</button></div>
@@ -373,8 +373,9 @@ function voteShots(runs){
   }
   return res;
 }
-/* a picture that isn't a game chat, read three ways: the first (plain) read leads. When the other two agree on a number, it fills
-   a gap or overrules the first read. A player is matched across reads by name or by numbers. */
+/* a picture that isn't a game chat, read three ways. For each player, start from the read that found them most fully
+   (a real name, the most numbers); where two reads agree on a number, that number wins. Players are matched across reads
+   by name or by their numbers. */
 function voteWhole(runs){
   // a number no player can have is a misread ("147 710" read as "7 710"): drop it so another read can fill it
   const MAX={cap:600000,rcap:3000000,inf:5000000,cav:5000000,marches:20};
@@ -382,14 +383,20 @@ function voteWhole(runs){
   const [lead,...rest]=runs.map(r=>Array.isArray(r)?r.map(sane):[]);
   const key=n=>String(n||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
   const bad=n=>!n||n.startsWith('⚠️')||!!kw(n);
-  const match=(a,b)=>(!bad(a.name)&&key(a.name)===key(b.name))||NUMF.filter(f=>a.out[f]!=null&&a.out[f]===b.out[f]&&f!=='marches').length>=2;
+  const byName=(a,b)=>!bad(a.name)&&key(a.name)===key(b.name);
+  const byNums=(a,b)=>NUMF.filter(f=>a.out[f]!=null&&a.out[f]===b.out[f]&&f!=='marches').length>=2;
+  // a named player is matched by name, or to an unnamed read with the same numbers; an unnamed one by numbers only
+  // (two players can type the same numbers, so numbers never override a different name)
+  const find=(p,r)=>bad(p.name)?r.find(q=>byNums(p,q)):(r.find(q=>byName(p,q))||r.find(q=>bad(q.name)&&byNums(p,q)));
+  const score=p=>(bad(p.name)?0:10)+NUMF.filter(f=>p.out[f]!=null).length;
   return lead.map(p=>{
-    const others=rest.map(r=>r.find(q=>match(p,q))).filter(Boolean);
-    const out={...p.out};
-    for(const f of NUMF){const v=others.map(q=>q.out[f]);
-      if(others.length===2&&v[0]!=null&&v[0]===v[1])out[f]=v[0]}
-    let name=p.name;if(bad(name)){const g=others.map(q=>q.name).find(n=>!bad(n));name=g||'⚠️ name not read'}
-    return {...p,name,out};
+    const all=[p,...rest.map(r=>find(p,r)).filter(Boolean)];
+    const base=all.reduce((a,b)=>score(b)>score(a)?b:a);
+    const out={...base.out};
+    for(const f of NUMF){const m=new Map();for(const q of all)if(q.out[f]!=null)m.set(q.out[f],(m.get(q.out[f])||0)+1);
+      for(const [v,c] of m)if(c>=2)out[f]=v}
+    const name=bad(base.name)?(all.map(q=>q.name).find(n=>!bad(n))||'⚠️ name not read'):base.name;
+    return {...base,name,out};
   });
 }
 /* ---------------- solver ---------------- */
